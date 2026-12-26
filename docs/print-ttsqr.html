@@ -21,7 +21,7 @@
   font-family: "Optimistic Mono", ui-monospace, monospace;
 }
 </style><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>TTS QR Builder v7 - Flexible Segments</title>
+<title>TTS QR Builder v9 - Print Caption + Size + Persistent Segments</title>
 <style>*{box-sizing:border-box}body{margin:0;font-family:system-ui,"PingFang HK","Microsoft JhengHei",sans-serif;background:#f4f4f5;color:#111;padding:14px;max-width:980px;margin:auto}
 h1{font-size:22px}h2{font-size:18px;border-bottom:2px solid #111;padding-bottom:4px}
 .card{background:#fff;border:1px solid #ddd;border-radius:12px;padding:14px;margin:12px 0}
@@ -42,7 +42,7 @@ table{width:100%;border-collapse:collapse;margin-top:8px;font-size:14px}td,th{bo
 .pill{display:inline-block;background:#111;color:#fff;padding:2px 8px;border-radius:20px;font-size:12px}
 .pill.yue{background:#7c3aed}.pill.zh{background:#dc2626}.pill.en{background:#2563eb}.pill.pause{background:#f59e0b;color:#000}
 </style></head><body>
-<h1>TTS QR Builder v7 — Flexible<br><span class="small">Add / Delete / Reorder 幾多段都得 · 每段 q 獨立顯示</span></h1>
+<h1>TTS QR Builder v9 — Print Caption + Size + Persistent · 無需網絡<br><span class="small">Add / Delete / Reorder 幾多段都得 · 每段 q 獨立顯示</span></h1>
 
 <div class="card"><h2>1. Speed + Repeat</h2>
 <label>Speed 速度 (s) — 1st scan = 呢個速度, 2nd = ×0.75, 3rd = ×0.5</label><div class="slider-row"><input type="range" id="speed" min="0.5" max="1.5" step="0.05" value="1.0"><span class="val" id="speedVal">1.00x</span></div>
@@ -67,7 +67,7 @@ table{width:100%;border-collapse:collapse;margin-top:8px;font-size:14px}td,th{bo
 <label>② Full URL (QR 內容)</label><code id="urlPreview"></code>
 <label>③ 檢查</label><code id="byteInfo"></code>
 <div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:10px">
-<div><img id="qrImg" style="width:260px;height:260px;border:2px solid #111;background:#fff" alt="QR"><div id="qrStatus" class="small">QR: loading…</div></div>
+<div><canvas id="qrCanvas" width="520" height="520" style="width:260px;height:260px;border:2px solid #111;background:#fff"></canvas><div id="qrStatus" class="small">QR: loading…</div></div>
 <div><button class="sec" id="dlBtn">⬇ 下載 QR PNG</button><br><button id="copyBtn">📋 複製 URL</button><br><button id="copyQBtn">📋 複製 q</button><div class="small">段數越多, QR 越密越難掃. 建議 1 個 QR 唔好超過 6 段 / 200 bytes.</div></div>
 </div></div>
 
@@ -77,25 +77,111 @@ table{width:100%;border-collapse:collapse;margin-top:8px;font-size:14px}td,th{bo
 <div id="healthLine" class="small">Not connected</div>
 <label>ReceiptId (自動換新)</label><div style="display:flex;gap:8px"><input id="receiptId" style="flex:1"><button id="newIdBtn" style="width:130px;margin:0">🔄 New ID</button></div>
 <label>Auth Token (optional)</label><input id="token" placeholder="留空 = 無 token">
-<div class="slider-row"><button class="sec" id="printQrBtn">🖨 Print QR as IMAGE</button><button id="printTextBtn">🖨 Print Text (q 內容)</button></div>
+
+<!-- v9: Print options -->
+<h3>🖨 Print options · 打印選項 <button id="resetCfgBtn" style="float:right;font-size:12px">↺ Reset / 還原預設</button></h3>
+<div class="grid">
+  <label><input type="checkbox" id="printCaptionChk" checked> Print characters below QR · 打印 QR 下方文字</label>
+  <label>Caption · 下方文字來源
+    <select id="captionMode">
+      <option value="segs">Segment texts · 每段文字 (yue:蘋果 / zh:苹果)</option>
+      <option value="plain">Plain text only · 只純文字 (蘋果 苹果 apple)</option>
+      <option value="q">Full q · 完整 q</option>
+      <option value="custom">Custom · 自訂</option>
+    </select>
+  </label>
+  <label>Custom caption · 自訂下方文字 <input id="captionCustom" placeholder="例如: 第1課 · 蘋果"></label>
+  <label>Caption font size · 下方文字大小 <input type="range" id="captionFont" min="16" max="64" step="2" value="32"> <span id="captionFontVal">32px</span></label>
+  <label>QR print size · QR 打印大小 <input type="range" id="qrPrintSize" min="30" max="58" step="1" value="42"> <span id="qrPrintSizeVal">42 mm · 336 px @203dpi</span></label>
+  <label>QR print size (preview) · 預覽大小 <input type="range" id="qrPreviewSize" min="160" max="420" step="10" value="260"> <span id="qrPreviewSizeVal">260 px</span></label>
+</div>
+<div class="muted" style="font-size:12px">Print size is for the thermal printer (58mm paper). 42mm QR + caption fits 58mm paper with margin. Preview size only changes the on-screen canvas, not the printed size. All settings below auto-save to this browser (localStorage) and resume on reload. 所有設定自動儲存,重開仍在。</div>
+<div class="slider-row"><button class="sec" id="printQrBtn">
+🖨 Print QR as IMAGE</button><button id="printTextBtn">🖨 Print Text (q 內容)</button></div>
 <div class="bar"><i id="progBar"></i></div><div id="jobStatus" class="small">No job yet</div>
 </div>
 
 <div class="card"><h2>5. Log</h2><div id="log"></div><button id="clearLog">Clear Log</button></div>
 
 <script>
+
+// Self-contained QR - Byte mode, ECL M, v1-20. modules[y][x], true=dark
+(function(){
+const TOTAL=[0,26,44,70,100,134,172,196,242,292,346,404,466,532,581,655,733,815,901,991,1085];
+const ECPB=[0,10,16,26,18,24,16,18,22,22,26,30,22,22,24,24,28,28,26,26,26];
+const NBLK=[0,1,1,1,2,2,4,4,4,5,5,5,8,8,9,9,10,10,11,13,14];
+const ALIGN=[[],[],[6,18],[6,22],[6,26],[6,30],[6,34],[6,22,38],[6,24,42],[6,26,46],[6,28,50],[6,30,54],[6,32,58],[6,34,62],[6,26,46,66],[6,26,48,70],[6,26,50,74],[6,30,54,78],[6,30,56,82],[6,30,58,86],[6,34,62,90]];
+const EXP=new Array(512), LOG=new Array(256);
+{let x=1; for(let i=0;i<255;i++){EXP[i]=x; LOG[x]=i; x<<=1; if(x&256) x^=0x11D;} for(let i=255;i<512;i++) EXP[i]=EXP[i-255];}
+function gfMul(a,b){ return (a===0||b===0)?0:EXP[LOG[a]+LOG[b]]; }
+// Generator high-to-low: [1,216,194,...] for degree 10. Remainder high-to-low, degree bytes.
+function rsGen(d){ let poly=[1]; for(let i=0;i<d;i++){ let a=EXP[i]; let n=new Array(poly.length+1).fill(0); n[0]=poly[0]; for(let k=1;k<poly.length;k++) n[k]=poly[k]^gfMul(poly[k-1],a); n[poly.length]=gfMul(poly[poly.length-1],a); poly=n; } return poly; }
+function rsRem(data,gen){ let d=gen.length-1; let r=new Array(d).fill(0); for(let b of data){ let f=b^r.shift(); r.push(0); for(let i=0;i<d;i++) r[i]^=gfMul(gen[i+1],f); } return r; }
+function makeQR(text){
+  const bytes=new TextEncoder().encode(text);
+  let ver=1; for(;ver<=20;ver++){ const dc=TOTAL[ver]-ECPB[ver]*NBLK[ver]; const need=4+(ver<=9?8:16)+bytes.length*8; if(need<=dc*8) break; }
+  if(ver>20) throw new Error('Too long');
+  const size=17+4*ver, total=TOTAL[ver], ecPer=ECPB[ver], nb=NBLK[ver], dc=total-ecPer*nb;
+  let bits=[]; const ab=(v,l)=>{for(let i=l-1;i>=0;i--) bits.push((v>>>i)&1);};
+  ab(0b0100,4); ab(bytes.length, ver<=9?8:16); for(let b of bytes) ab(b,8);
+  ab(0, Math.min(4, dc*8-bits.length)); while(bits.length%8) bits.push(0);
+  let pi=0; while(bits.length<dc*8){ ab([0xEC,0x11][pi%2],8); pi++; }
+  let data=[]; for(let i=0;i<bits.length;i+=8){let v=0; for(let j=0;j<8;j++) v=(v<<1)|bits[i+j]; data.push(v);}
+  const shortLen=Math.floor(dc/nb), numLong=dc%nb, numShort=nb-numLong;
+  let blocks=[], off=0; for(let i=0;i<nb;i++){ let len=i<numShort?shortLen:shortLen+1; blocks.push(data.slice(off,off+len)); off+=len; }
+  const gen=rsGen(ecPer); let ecs=blocks.map(b=>rsRem(b,gen));
+  let all=[]; const longLen=shortLen+1;
+  for(let i=0;i<longLen;i++) for(let b=0;b<nb;b++){ let len=b<numShort?shortLen:longLen; if(i<len) all.push(blocks[b][i]); }
+  for(let i=0;i<ecPer;i++) for(let b=0;b<nb;b++) all.push(ecs[b][i]);
+  let mods=Array.from({length:size},()=>new Array(size).fill(null));
+  let func=Array.from({length:size},()=>new Array(size).fill(false));
+  const set=(x,y,v)=>{mods[y][x]=v; func[y][x]=true;};
+  const finder=(cx,cy)=>{ for(let dy=-4;dy<=4;dy++) for(let dx=-4;dx<=4;dx++){ let x=cx+dx,y=cy+dy; if(x<0||x>=size||y<0||y>=size) continue; let d=Math.max(Math.abs(dx),Math.abs(dy)); set(x,y, d!==2&&d!==4); } };
+  for(let i=0;i<size;i++){ set(6,i,i%2===0); set(i,6,i%2===0); }
+  finder(3,3); finder(size-4,3); finder(3,size-4);
+  for(let ay of ALIGN[ver]) for(let ax of ALIGN[ver]){ if((ax===6&&ay===6)||(ax===6&&ay===size-7)||(ax===size-7&&ay===6)) continue; for(let dy=-2;dy<=2;dy++) for(let dx=-2;dx<=2;dx++) set(ax+dx,ay+dy, Math.max(Math.abs(dx),Math.abs(dy))!==1); }
+  // Reserve format info only at real format positions (NOT timing at (8,6)/(6,8))
+  for(let i=0;i<=5;i++){ set(8,i,false); set(i,8,false); }
+  set(8,7,false); set(7,8,false); set(8,8,false);
+  for(let i=0;i<8;i++){ set(8,size-1-i,false); set(size-1-i,8,false); }
+  set(8,size-8,true);
+  if(ver>=7){ let rem=ver; for(let i=0;i<12;i++) rem=(rem<<1)^(((rem>>11)&1)*0x1F25); let vb=(ver<<12)|rem; for(let i=0;i<18;i++){ let bit=((vb>>>i)&1)!==0; let a=size-11+(i%3), b=Math.floor(i/3); set(a,b,bit); set(b,a,bit); } }
+  let dataBits=[]; for(let b of all) for(let i=7;i>=0;i--) dataBits.push((b>>>i)&1);
+  let idx=0;
+  for(let right=size-1; right>=1; right-=2){ if(right===6) right=5; for(let vert=0;vert<size;vert++){ for(let j=0;j<2;j++){ let x=right-j; let up=((right+1)&2)===0; let y=up?size-1-vert:vert; if(!func[y][x]){ mods[y][x]= idx<dataBits.length? (dataBits[idx++]==1):false; } } } }
+  function masked(mask){ let m=mods.map(r=>r.slice()); for(let y=0;y<size;y++) for(let x=0;x<size;x++){ if(func[y][x]) continue; let inv=false;
+    if(mask===0) inv=(x+y)%2===0; else if(mask===1) inv=y%2===0; else if(mask===2) inv=x%3===0; else if(mask===3) inv=(x+y)%3===0; else if(mask===4) inv=(Math.floor(x/3)+Math.floor(y/2))%2===0; else if(mask===5) inv=(x*y%2+x*y%3)===0; else if(mask===6) inv=((x*y%2+x*y%3)%2)===0; else inv=((x+y)%2+x*y%3)%2===0;
+    if(inv) m[y][x]=!m[y][x]; } return m; }
+  function penalty(m){ let p=0;
+    for(let y=0;y<size;y++){ let run=1,prev=m[y][0]; for(let x=1;x<size;x++){ if(m[y][x]===prev) run++; else{ if(run>=5)p+=3+run-5; run=1; prev=m[y][x]; } } if(run>=5)p+=3+run-5; }
+    for(let x=0;x<size;x++){ let run=1,prev=m[0][x]; for(let y=1;y<size;y++){ if(m[y][x]===prev) run++; else{ if(run>=5)p+=3+run-5; run=1; prev=m[y][x]; } } if(run>=5)p+=3+run-5; }
+    for(let y=0;y<size-1;y++) for(let x=0;x<size-1;x++){ let c=m[y][x]; if(c===m[y][x+1]&&c===m[y+1][x]&&c===m[y+1][x+1]) p+=3; }
+    const check=(a)=>{ if((a[0]&&!a[1]&&a[2]&&a[3]&&a[4]&&!a[5]&&a[6])||(!a[0]&&a[1]&&!a[2]&&!a[3]&&!a[4]&&a[5]&&!a[6])) p+=40; };
+    for(let y=0;y<size;y++) for(let x=0;x<size-6;x++) check([m[y][x],m[y][x+1],m[y][x+2],m[y][x+3],m[y][x+4],m[y][x+5],m[y][x+6]]);
+    for(let x=0;x<size;x++) for(let y=0;y<size-6;y++) check([m[y][x],m[y+1][x],m[y+2][x],m[y+3][x],m[y+4][x],m[y+5][x],m[y+6][x]]);
+    let dark=0; for(let y=0;y<size;y++) for(let x=0;x<size;x++) if(m[y][x]) dark++; let pct=dark*100/(size*size); p+=Math.floor(Math.abs(pct-50)/5)*10; return p; }
+  let bestMask=0,bestPen=Infinity,best=null; for(let mask=0;mask<8;mask++){ let m=masked(mask); let pen=penalty(m); if(pen<bestPen){bestPen=pen; bestMask=mask; best=m;} }
+  // Format bits - Nayuki placement, using (x,y) -> best[y][x]
+  let df=(0<<3)|bestMask; let rem=df; for(let i=0;i<10;i++) rem=(rem<<1)^(((rem>>9)&1)*0x537); let fb=((df<<10)|rem)^0x5412; const gb=i=>((fb>>>i)&1)!==0;
+  for(let i=0;i<=5;i++) best[i][8]=gb(i);
+  best[7][8]=gb(6); best[8][8]=gb(7); best[8][7]=gb(8);
+  for(let i=9;i<15;i++) best[8][14-i]=gb(i);
+  for(let i=0;i<8;i++) best[8][size-1-i]=gb(i);
+  for(let i=8;i<15;i++) best[size-15+i][8]=gb(i);
+  return {modules:best,size,version:ver,mask:bestMask};
+}
+if(typeof window!=='undefined') window.makeQR=makeQR;
+
+})();
+
+</script>
+<script>
 const $=id=>document.getElementById(id);
 const BASE_TTS='https://joefok.github.io/mowrtscr001/ttslearn.html';
 const log=m=>{ $('log').textContent+=new Date().toLocaleTimeString()+' '+m+'\n'; $('log').scrollTop=1e9; };
 const langs=[['yue','廣東話 yue'],['zh','普通話 zh'],['en','English en']];
 // segments: {kind:'speak'|'pause', lang, text, pause}
-let segs=[
- {kind:'speak',lang:'yue',text:'蘋果',pause:800},
- {kind:'speak',lang:'zh',text:'苹果',pause:800},
- {kind:'speak',lang:'en',text:'apple',pause:800},
- {kind:'speak',lang:'yue',text:'我叫小明',pause:1000},
- {kind:'speak',lang:'en',text:'my name is Xiao Ming',pause:0},
-];
+let segs=[{kind:'speak',lang:'yue',text:'蘋果',pause:800}]; // v9 default: 1 piece of q sample info first
 function render(){
   const c=$('segs'); c.innerHTML='';
   segs.forEach((s,idx)=>{
@@ -125,6 +211,7 @@ function render(){
   });
   $('segCount').textContent=segs.length+' 段';
 }
+function buildURL(){ const url=new URL(BASE_TTS); url.searchParams.set('s',parseFloat($('speed').value).toFixed(2)); url.searchParams.set('r',$('repeat').value||1); url.searchParams.set('q',buildQ()); return url.toString(); }
 function buildQ(){
   const parts=[];
   segs.forEach((s,idx)=>{
@@ -138,7 +225,102 @@ function buildQ(){
   });
   return parts.join('|');
 }
+
+// ---- v9: Persistent config (localStorage) ----
+const CFG_KEY='tts-qr-builder-v9-cfg';
+let __restoring=false;
+function collectCfg(){
+  return {
+    v:9,
+    segs: segs.map(s=>({kind:s.kind||'speak', lang:s.lang, text:s.text, pause:s.pause})),
+    speed: $('speed').value, repeat: $('repeat').value,
+    printCaption: $('printCaptionChk').checked,
+    captionMode: $('captionMode').value,
+    captionCustom: $('captionCustom').value,
+    captionFont: $('captionFont').value,
+    qrPrintSize: $('qrPrintSize').value,
+    qrPreviewSize: $('qrPreviewSize').value,
+    bridgeIp: $('ip') ? $('ip').value : '',
+    printWidth: $('width') ? $('width').value : ''
+  };
+}
+function saveCfg(){
+  if(__restoring) return;
+  try{ localStorage.setItem(CFG_KEY, JSON.stringify(collectCfg())); }catch(e){}
+}
+function applyCfg(cfg){
+  if(!cfg || cfg.v!==9) return false;
+  __restoring=true;
+  try{
+    if(Array.isArray(cfg.segs) && cfg.segs.length) segs = cfg.segs.map(s=>({kind:s.kind||'speak', lang:s.lang||'yue', text:String(s.text||''), pause:Number(s.pause)||0}));
+    if(cfg.speed!==undefined) $('speed').value=cfg.speed;
+    if(cfg.repeat!==undefined) $('repeat').value=cfg.repeat;
+    if(cfg.printCaption!==undefined) $('printCaptionChk').checked=!!cfg.printCaption;
+    if(cfg.captionMode) $('captionMode').value=cfg.captionMode;
+    if(cfg.captionCustom!==undefined) $('captionCustom').value=cfg.captionCustom;
+    if(cfg.captionFont) $('captionFont').value=cfg.captionFont;
+    if(cfg.qrPrintSize) $('qrPrintSize').value=cfg.qrPrintSize;
+    if(cfg.qrPreviewSize) $('qrPreviewSize').value=cfg.qrPreviewSize;
+    if(cfg.bridgeIp && $('ip')) $('ip').value=cfg.bridgeIp;
+    if(cfg.printWidth && $('width')) $('width').value=cfg.printWidth;
+    return true;
+  }finally{ __restoring=false; }
+}
+function loadCfg(){
+  try{
+    const raw=localStorage.getItem(CFG_KEY);
+    if(!raw) return false;
+    return applyCfg(JSON.parse(raw));
+  }catch(e){ return false; }
+}
+function captionLines(){
+  const mode=$('captionMode').value;
+  if(mode==='custom') return [$('captionCustom').value.trim() || '(no caption)'];
+  if(mode==='q') return [buildQ()];
+  if(mode==='plain') return [segs.filter(s=>s.kind!=='pause').map(s=>s.text).filter(Boolean).join('  ') || '(no text)'];
+  // segs mode: one line per segment, with lang label; pause-only shows as pause line
+  return segs.map(s=> s.kind==='pause' ? ('⏸ pause '+s.pause+'ms') : (s.lang+':'+s.text + (s.pause? '  (pause '+s.pause+'ms)':'')));
+}
+function buildPrintCanvas(){
+  // Composite: QR (print size) + optional caption below
+  const mm=Number($('qrPrintSize').value)||42;
+  const px=Math.round(mm*8); // 203dpi = 8 dots/mm
+  const q=makeQR(window.__currentURL || buildURL());
+  const n=q.size;
+  const showCap=$('printCaptionChk').checked;
+  const fontPx=Number($('captionFont').value)||32;
+  const lines=showCap ? captionLines() : [];
+  // Wrap long lines to px width
+  const wrapped=[];
+  const meas=document.createElement('canvas').getContext('2d');
+  meas.font='bold '+fontPx+'px sans-serif';
+  for(const ln of lines){
+    let cur='';
+    for(const ch of ln){
+      const trial=cur+ch;
+      if(meas.measureText(trial).width > px-16 && cur){ wrapped.push(cur); cur=ch; } else cur=trial;
+    }
+    if(cur) wrapped.push(cur);
+  }
+  const capH=showCap ? wrapped.length*(fontPx+10)+16 : 0;
+  const totalH=px+capH;
+  const c=document.createElement('canvas'); c.width=px; c.height=totalH;
+  const ctx=c.getContext('2d');
+  ctx.fillStyle='#fff'; ctx.fillRect(0,0,px,totalH);
+  // QR: scale modules to px (use integer cell, centre)
+  const cell=Math.floor(px/n); const qrPx=cell*n; const ox=Math.floor((px-qrPx)/2);
+  ctx.fillStyle='#000';
+  for(let y=0;y<n;y++) for(let x=0;x<n;x++) if(q.modules[y][x]) ctx.fillRect(ox+x*cell, y*cell, cell, cell);
+  if(showCap){
+    ctx.fillStyle='#000'; ctx.font='bold '+fontPx+'px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='top';
+    wrapped.forEach((ln,i)=>{ ctx.fillText(ln, px/2, px+10+i*(fontPx+10)); });
+  }
+  return {canvas:c, px, totalH, lines:wrapped};
+}
+
 function update(){
+  // v9: reflect print option labels
+  try{ $('captionFontVal').textContent=$('captionFont').value+'px'; const mm=Number($('qrPrintSize').value)||42; $('qrPrintSizeVal').textContent=mm+' mm · '+Math.round(mm*8)+' px @203dpi'; $('qrPreviewSizeVal').textContent=$('qrPreviewSize').value+' px'; const qc=$('qrCanvas'); if(qc){ qc.style.width=$('qrPreviewSize').value+'px'; qc.style.height=$('qrPreviewSize').value+'px'; } }catch(e){}
   try{
     $('speedVal').textContent=parseFloat($('speed').value).toFixed(2)+'x';
     // Table: each part
@@ -156,11 +338,16 @@ function update(){
     $('urlPreview').textContent=url.toString();
     const bytes=new TextEncoder().encode(url.toString()).length;
     $('byteInfo').textContent=`URL: ${bytes} bytes · q: ${new TextEncoder().encode(q).length} bytes · 段數: ${segs.length} · ${bytes>300?'⚠️ >300, 打印用 Image 模式':'✅ <300'} · 建議: 段數 ≤6, URL ≤200 bytes 最易掃`;
-    const img=$('qrImg'); const api='https://api.qrserver.com/v1/create-qr-code/?size=520x520&margin=10&data='+encodeURIComponent(url.toString());
-    img.onload=()=>$('qrStatus').textContent='QR: ✅ 已顯示';
-    img.onerror=()=>{ $('qrStatus').textContent='QR: ❌ 載入失敗 — 檢查網絡'; log('QR img failed'); };
-    if(img.dataset.last!==api){ img.dataset.last=api; img.src=api; }
-    window.__currentURL=url.toString(); window.__currentQ=q;
+    // SELF-CONTAINED QR: embedded generator, no CDN, no online QR API, works offline / air-gapped
+    try{
+      const q=makeQR(url.toString());
+      const ctx=$('qrCanvas').getContext('2d'); const n=q.size, cell=520/n;
+      ctx.fillStyle='#fff'; ctx.fillRect(0,0,520,520); ctx.fillStyle='#000';
+      for(let y=0;y<n;y++) for(let x=0;x<n;x++) if(q.modules[y][x]) ctx.fillRect(x*cell,y*cell,cell,cell);
+      $('qrStatus').textContent=`QR: ✅ 離線生成 (self-contained) · v${q.version} · ${n}x${n} · mask ${q.mask} · 無需網絡`;
+      window.__qrSize=n; saveCfg();
+    }catch(e){ $('qrStatus').textContent='QR: ❌ 生成失敗: '+e.message; log('QR local gen failed: '+e.message); }
+    window.__currentURL=url.toString(); window.__currentQ=q; saveCfg();
   }catch(e){ log('update error: '+e.message); }
 }
 $('speed').addEventListener('input',update); $('repeat').addEventListener('input',update);
@@ -174,7 +361,7 @@ $('presetChar').onclick=()=>{ segs=[{kind:'speak',lang:'yue',text:'蘋',pause:30
 $('clearAll').onclick=()=>{ if(confirm('Clear all segments?')){ segs=[]; render(); update(); } };
 $('copyBtn').onclick=async()=>{ try{ await navigator.clipboard.writeText($('urlPreview').textContent); log('URL copied'); }catch{ log('Copy failed'); } };
 $('copyQBtn').onclick=async()=>{ try{ await navigator.clipboard.writeText($('qPreview').textContent); log('q copied'); }catch{ log('Copy failed'); } };
-$('dlBtn').onclick=async()=>{ try{ const r=await fetch($('qrImg').src); const b=await r.blob(); const a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download='tts-qr.png'; a.click(); }catch(e){ log('Download failed: '+e.message); } };
+$('dlBtn').onclick=()=>{ const a=document.createElement('a'); a.download='tts-qr.png'; a.href=$('qrCanvas').toDataURL('image/png'); a.click(); log('QR PNG downloaded (offline)'); };
 // PrintBridge (same as v6)
 const base=()=>'http://'+$('ip').value.trim()+':8080';
 function headers(extra={}){ const h={'Content-Type':'application/json; charset=utf-8',...extra}; const t=$('token').value.trim()||localStorage.getItem('printbridge_token'); if(t) h['X-Auth-Token']=t; return h; }
@@ -188,9 +375,11 @@ $('ip').addEventListener('change',()=>{ localStorage.setItem('printbridge_ip',$(
 $('token').addEventListener('change',()=>{ localStorage.setItem('printbridge_token',$('token').value.trim()); });
 $('testTextBtn').onclick=()=>doPrint('text',{data:'HELLO TEST 123'});
 $('testQrBtn').onclick=()=>doPrint('qr',{data:'HELLO'})
-$('printQrBtn').onclick=async()=>{ try{ const r=await fetch($('qrImg').src); const blob=await r.blob(); const b64=await new Promise(res=>{ const fr=new FileReader(); fr.onload=()=>res(fr.result.split(',')[1]); fr.readAsDataURL(blob); }); log(`Print QR as /print/image, PNG ${Math.round(b64.length*0.75/1024)} KB`); await doPrint('image',{data:b64}); }catch(e){ log('Print QR image failed: '+e.message); } };
+$('printQrBtn').onclick=async()=>{ try{ const pc=buildPrintCanvas(); const pngData=pc.canvas.toDataURL('image/png').split(',')[1]; log(`Print QR+caption, ${pc.px}px QR + ${pc.totalH}px tall, caption: ${pc.lines.join(' / ')}`); await doPrint('image',{data:pngData}); }catch(e){ log('Print QR image failed: '+e.message); } };
 $('printTextBtn').onclick=()=>doPrint('text',{data:`TTS QR\nSpeed ${$('speed').value}\n${window.__currentQ||''}\n${window.__currentURL||''}`});
 $('ip').value=localStorage.getItem('printbridge_ip')||'192.168.1.100';
 $('token').value=localStorage.getItem('printbridge_token')||'';
-render(); update(); health();
+['printCaptionChk','captionMode','captionCustom','captionFont','qrPrintSize','qrPreviewSize'].forEach(id=>{ const el=$(id); if(el) el.addEventListener('input',()=>{ update(); }); });
+$('resetCfgBtn').onclick=()=>{ try{ localStorage.removeItem(CFG_KEY); }catch(e){} location.reload(); };
+loadCfg(); render(); update(); health();
 </script><script>(function(){var loc=location.href.replace(/#.*$/,"");var ATTR_NAMES=["data-product-id","data-productid","data-product_id","product-id","productid","product_id","data-source-entity-id","source-entity-id","source_entity_id","data-product","data-metadata","data-meta"];var DATASET_KEYS=["productId","productid","product_id","sourceEntityId","sourceentityid","source_entity_id","product","metadata","meta"];function readProductId(value){if(typeof value!=="string"||value.length===0)return null;if(/^[0-9]{6,}$/.test(value))return value;var match=value.match(/(?:product(?:_|-)?id|source(?:_|-)?entity(?:_|-)?id)["'=:\s]+([0-9]{6,})/i);return match?match[1]:null}function extractProductId(start){for(var node=start;node&&node!==document.body;node=node.parentElement){for(var i=0;i<ATTR_NAMES.length;i++){var attrValue=node.getAttribute&&node.getAttribute(ATTR_NAMES[i]);var attrProductId=readProductId(attrValue);if(attrProductId)return attrProductId}var dataset=node.dataset||null;if(dataset){for(var j=0;j<DATASET_KEYS.length;j++){var dataValue=dataset[DATASET_KEYS[j]];var dataProductId=readProductId(dataValue);if(dataProductId)return dataProductId}}}return null}function isInlineMediaSlotElement(node){return !!(node&&node.getAttribute&&node.getAttribute("data-clippy-inline-media-slot")!==null)}function findInlineMediaSlot(start){for(var node=start;node&&node!==document.body;node=node.parentElement){if(isInlineMediaSlotElement(node))return node}return null}function readInlineMediaUrl(node){if(!node)return null;return node.getAttribute&&((node.getAttribute("data-clippy-inline-media-url")||node.getAttribute("data-url")||node.getAttribute("data_url")))||node.href||null}function stripHash(url){return String(url).replace(/#.*$/,"")}function urlsMatch(a,b){if(!a||!b)return false;try{return stripHash(new URL(a,loc).href)===stripHash(new URL(b,loc).href)}catch(_){return stripHash(a)===stripHash(b)}}function isFirstPartyReelUrl(value){try{var url=new URL(value,loc);if(url.protocol!=="https:")return false;var host=url.hostname.toLowerCase();var supported=host==="instagram.com"||host.endsWith(".instagram.com")||host==="facebook.com"||host.endsWith(".facebook.com");return supported&&/\/reels?\//i.test(url.pathname)}catch(_){return false}}function isInlineMediaUrlClick(node,href){var slot=findInlineMediaSlot(node);if(!slot)return false;var slotUrl=readInlineMediaUrl(slot);if(slotUrl)return urlsMatch(href,slotUrl);return isFirstPartyReelUrl(href)}function findDataHref(start){for(var node=start;node&&node!==document.body;node=node.parentElement){if(node.getAttribute){var href=node.getAttribute("data-href")||node.getAttribute("data-url");if(href)return{href:href,node:node}}}return null}var nativeOpen=window.open;window.open=function(url){if(parent!==window&&typeof url==="string"&&/^https?:\/\//.test(url)){if(navigator.userActivation&&navigator.userActivation.isActive)parent.postMessage({type:"ecto:usercontent-link-click",href:url},"*");return null}return nativeOpen?nativeOpen.apply(window,arguments):null};document.addEventListener("click",function(e){var target=e.target instanceof Element?e.target:null;if(!target)return;if(parent===window)return;var a=target.closest?target.closest("a[href]"):null;if(a&&a.href&&/^https?:\/\//.test(a.href)&&a.href.replace(/#.*$/,"")!==loc){if(isInlineMediaUrlClick(a,a.href))return;var productId=extractProductId(target)||extractProductId(a);if(productId){e.preventDefault();parent.postMessage({type:"ecto-artifact-link-click",productId:productId},"*");return}e.preventDefault();parent.postMessage({type:"ecto:usercontent-link-click",href:a.href},"*");return}var dataHref=findDataHref(target);if(dataHref&&/^https?:\/\//.test(dataHref.href)&&dataHref.href.replace(/#.*$/,"")!==loc){if(isInlineMediaUrlClick(dataHref.node,dataHref.href))return;e.preventDefault();parent.postMessage({type:"ecto:usercontent-link-click",href:dataHref.href},"*")}},true)})();</script><script>(function(){var FOCUS_TYPE="ecto:artifact-focus-request";var CLOSE_TYPE="ecto:artifact-close-request";function focusArtifactDocument(){var body=document.body;if(!body)return;try{window.focus();}catch(e){}if(!body.hasAttribute("tabindex"))body.setAttribute("tabindex","-1");try{body.focus({preventScroll:true});}catch(e){try{body.focus();}catch(e2){}}}window.addEventListener("message",function(event){if(event.source!==window.parent)return;var data=event.data;if(!data||typeof data!=="object"||data.type!==FOCUS_TYPE)return;if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",focusArtifactDocument,{once:true});return;}focusArtifactDocument();});window.addEventListener("keydown",function(event){if(event.key!=="Escape")return;window.setTimeout(function(){if(event.defaultPrevented)return;window.parent.postMessage({type:CLOSE_TYPE},"*");},0);});})();</script></body></html>
