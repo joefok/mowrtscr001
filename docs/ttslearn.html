@@ -21,7 +21,7 @@
   font-family: "Optimistic Mono", ui-monospace, monospace;
 }
 </style><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>QR Speak Trainer - Android 5 / Edge 91 - Fixed Decode v7 (getROI restored)</title><style>
+<title>QR Speak Trainer - Android 5 / Edge 91 - Voice Debug v8</title><style>
 *{box-sizing:border-box}body{margin:0;background:#000;color:#fff;font-family:system-ui,-apple-system,"PingFang HK","Microsoft JhengHei",sans-serif;text-align:center}
 #start{padding:28px 18px}#start h1{font-size:32px;margin:10px 0}#start p{color:#ccc;font-size:18px;line-height:1.6}
 button{font-size:26px;padding:20px 28px;border:0;border-radius:16px;background:#ffd600;color:#000;font-weight:800;width:100%;max-width:420px}
@@ -54,7 +54,7 @@ button{font-size:26px;padding:20px 28px;border:0;border-radius:16px;background:#
 <div id="app"><div id="viewWrap"><video id="video" playsinline muted></video><div id="overlay"><div id="scanBox"><div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div><div id="scanLine"></div></div></div></div>
 <div id="scanControls"><button id="torchBtn" type="button">🔦 燈 Torch</button><button id="closeupBtn" type="button">🔍 近拍 Close-up</button><button id="zoom2Btn" type="button">2×</button><button id="photoBtn" type="button">🖼 相簿 Photo</button><input type="file" id="fileInput" accept="image/*"></div>
 <div id="zoomRow"><span>－</span><input type="range" id="zoomSlider" min="1" max="4" step="0.1" value="1"><span>＋</span><span id="zoomVal">1.0×</span></div>
-<div id="roiDbg" style="font-size:11px;color:#666;padding:0 8px"></div><div id="jsqrDbg" style="font-size:11px;color:#666;padding:0 8px">jsQR: not loaded</div><div id="scanDbg" style="font-size:11px;color:#666;padding:0 8px">scan: waiting...</div><div id="tapHint">點 QR 位置對焦 · Tap QR to focus &nbsp;|&nbsp; 雙擊放大 · Double-tap = 2× close-up &nbsp;|&nbsp; 只掃黃框入面 · ONLY inside yellow box — 黃框外面嘅 QR 會被忽略 · QRs outside are ignored</div><div id="word">準備好<br>Ready</div><div id="py"></div><div id="status">● LISTENING... 指向下一個 QR</div><div id="meta">Speed 1.0x · Scan 1/4</div><div id="hint">唔好用手機相機 App，要用呢個畫面掃碼<br>Do NOT use phone camera app. Use THIS camera view.<br>太遠掃唔到 → 撳 🔍 近拍 / 2×，或行近啲 · Too far? Tap Close-up / 2× or move closer.<br>太暗 → 撳 🔦 燈 · Too dark? Tap Torch.<br>冇聲 → 睇上面 Voices 數目，0 = 呢部機冇 TTS 語音，要用 Audio TTS (需上網) · No sound? Check Voices count above.</div></div>
+<div id="roiDbg" style="font-size:11px;color:#666;padding:0 8px"></div><div id="jsqrDbg" style="font-size:11px;color:#666;padding:0 8px">jsQR: not loaded</div><div id="scanDbg" style="font-size:11px;color:#666;padding:0 8px">scan: waiting...</div><div id="voicesDbg" style="font-size:11px;color:#aaa;padding:4px 8px;text-align:left;white-space:pre-wrap"></div><button id="testYueBtn" type="button" style="font-size:16px;padding:10px 12px;width:auto;max-width:none;margin:4px">🔊 Test Cantonese 測試廣東話</button><div id="tapHint">點 QR 位置對焦 · Tap QR to focus &nbsp;|&nbsp; 雙擊放大 · Double-tap = 2× close-up &nbsp;|&nbsp; 只掃黃框入面 · ONLY inside yellow box — 黃框外面嘅 QR 會被忽略 · QRs outside are ignored</div><div id="word">準備好<br>Ready</div><div id="py"></div><div id="status">● LISTENING... 指向下一個 QR</div><div id="meta">Speed 1.0x · Scan 1/4</div><div id="hint">唔好用手機相機 App，要用呢個畫面掃碼<br>Do NOT use phone camera app. Use THIS camera view.<br>太遠掃唔到 → 撳 🔍 近拍 / 2×，或行近啲 · Too far? Tap Close-up / 2× or move closer.<br>太暗 → 撳 🔦 燈 · Too dark? Tap Torch.<br>冇聲 → 睇上面 Voices 數目，0 = 呢部機冇 TTS 語音，要用 Audio TTS (需上網) · No sound? Check Voices count above.</div></div>
 <canvas id="canvas"></canvas>
 <script>
 // ANDROID 5 + EDGE 91 BUILD: classic script only, no module, no top-level import, no WASM voices.
@@ -101,7 +101,14 @@ function ensureVoices(){
 }
 function pickVoice(lang){
   var list=__voices||[];
-  // Candidate lang tags, best -> worst. yue often missing on Android 5, so zh-HK/zh-TW/zh-CN can still read Cantonese chars.
+  // v8: match by NAME too. Installed Cantonese on Android 5 often reports as
+  // lang='zh-HK' or 'zh-TW' but name='Cantonese' / '廣東話' / '粵語' — lang-only match misses it.
+  if(lang==='yue'){
+    for(var j=0;j<list.length;j++){
+      var nm=(list[j].name||'').toLowerCase();
+      if(nm.indexOf('cantonese')>=0 || nm.indexOf('yue')>=0 || nm.indexOf('粵')>=0 || nm.indexOf('廣東')>=0) return list[j];
+    }
+  }
   var cands = lang==='yue' ? ['yue-Hant-HK','yue-HK','yue','zh-HK','zh-TW','zh-CN','zh','en-HK','en-US','en']
     : lang==='zh' ? ['zh-CN','zh-TW','zh-HK','zh','yue-Hant-HK','en-US','en']
     : ['en-US','en-GB','en','zh-CN','zh'];
@@ -114,6 +121,12 @@ function pickVoice(lang){
   }
   for(var j=0;j<list.length;j++){ var lv=(list[j].lang||'').toLowerCase(); if(lv.indexOf(cands[0].split('-')[0])===0) return list[j]; }
   return list.length ? list[0] : null;
+}
+function renderVoicesDbg(){
+  var el=$('voicesDbg'); if(!el) return;
+  var list=__voices||[];
+  if(!list.length){ el.textContent='Voices: (none) — Edge sees 0 voices. See steps below.'; return; }
+  el.innerHTML='Voices Edge sees ('+list.length+'):<br>'+list.map(function(v,i){ return (i+1)+'. '+(v.name||'?')+' ['+(v.lang||'?')+']'+(v.default?' (default)':''); }).join('<br>');
 }
 function speakViaSynthesis(text, lang, speed){
   return new Promise(function(resolve){
@@ -182,7 +195,7 @@ async function speakOne(text,lang,speed){
   $('word').textContent=text;
   $('py').textContent=lang==='yue'?'Cantonese':lang==='zh'?'Putonghua':'English';
   await ensureVoices();
-  var vcount=(__voices||[]).length;
+  var vcount=(__voices||[]).length; renderVoicesDbg();
   $('meta').textContent='Voices: '+vcount+' · Trying TTS...';
   // Try 1: system speechSynthesis with REAL voice object
   var ok=false;
@@ -374,6 +387,7 @@ async function startCamera(){
       $('torchBtn').onclick=()=>applyTorch(!torchOn);
       $('closeupBtn').onclick=()=>{ closeupMode=!closeupMode; $('closeupBtn').classList.toggle('on',closeupMode); const box=$('scanBox'); if(box) box.style.width=closeupMode?'46%':'72%'; if(closeupMode) applyZoom(Math.max(curZoom,2)); else applyZoom(1); };
       $('photoBtn').onclick=()=>$('fileInput').click();
+      if(!$('testYueBtn').dataset.wired){ $('testYueBtn').dataset.wired='1'; $('testYueBtn').onclick=async()=>{ await ensureVoices(); renderVoicesDbg(); var list=__voices||[]; var cands=list.filter(function(v){ var s=((v.name||'')+' '+(v.lang||'')).toLowerCase(); return s.indexOf('cantonese')>=0||s.indexOf('yue')>=0||s.indexOf('粵')>=0||s.indexOf('廣東')>=0||s.indexOf('zh-hk')>=0; }); $('status').textContent='Testing '+(cands.length?cands.length+' Cantonese-like voice(s)':'0 Cantonese-like voices — trying zh-HK fallback'); if(!cands.length) cands=list.filter(function(v){ return (v.lang||'').toLowerCase().indexOf('zh')===0; }); if(!cands.length) cands=list.slice(0,1); for(var i=0;i<cands.length;i++){ var v=cands[i]; $('status').textContent='Trying voice '+(i+1)+'/'+cands.length+': '+v.name+' ['+v.lang+'] — listen...'; await new Promise(function(res){ try{ speechSynthesis.cancel(); }catch(e){} var u=new SpeechSynthesisUtterance('你好，我係廣東話'); u.voice=v; u.lang=v.lang; u.onend=res; u.onerror=res; setTimeout(res,4000); try{ speechSynthesis.speak(u); }catch(e){ res(); } }); await new Promise(function(r){ setTimeout(r,500); }); } $('status').textContent='Done. If NONE spoke Cantonese, Edge cannot see that voice — see steps below.'; }; }
       $('fileInput').onchange=async e=>{ const f=e.target.files[0]; if(!f) return; await loadJsQR(); const bmp=await createImageBitmap(f); scanCanvas.width=bmp.width; scanCanvas.height=bmp.height; scanCtx.drawImage(bmp,0,0); const val=await tryDecodeCanvas(scanCanvas); if(val){ flashOK(); onScan(val); } else $('status').textContent='❌ 相片冇 QR / No QR in photo — try closer photo'; };
       v.addEventListener('click',e=>{ const r=v.getBoundingClientRect(); tapFocus((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height); });
       let lastTap=0; v.addEventListener('dblclick',()=>{ applyZoom(curZoom>=1.9?1:2); });
