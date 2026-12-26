@@ -21,7 +21,7 @@
   font-family: "Optimistic Mono", ui-monospace, monospace;
 }
 </style><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>QR Speak Trainer - Android 5 / Edge 91 - Wide TTS</title><style>
+<title>QR Speak Trainer - Android 5 / Edge 91 - Fixed Decode</title><style>
 *{box-sizing:border-box}body{margin:0;background:#000;color:#fff;font-family:system-ui,-apple-system,"PingFang HK","Microsoft JhengHei",sans-serif;text-align:center}
 #start{padding:28px 18px}#start h1{font-size:32px;margin:10px 0}#start p{color:#ccc;font-size:18px;line-height:1.6}
 button{font-size:26px;padding:20px 28px;border:0;border-radius:16px;background:#ffd600;color:#000;font-weight:800;width:100%;max-width:420px}
@@ -54,7 +54,7 @@ button{font-size:26px;padding:20px 28px;border:0;border-radius:16px;background:#
 <div id="app"><div id="viewWrap"><video id="video" playsinline muted></video><div id="overlay"><div id="scanBox"><div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div><div id="scanLine"></div></div></div></div>
 <div id="scanControls"><button id="torchBtn" type="button">🔦 燈 Torch</button><button id="closeupBtn" type="button">🔍 近拍 Close-up</button><button id="zoom2Btn" type="button">2×</button><button id="photoBtn" type="button">🖼 相簿 Photo</button><input type="file" id="fileInput" accept="image/*"></div>
 <div id="zoomRow"><span>－</span><input type="range" id="zoomSlider" min="1" max="4" step="0.1" value="1"><span>＋</span><span id="zoomVal">1.0×</span></div>
-<div id="roiDbg" style="font-size:11px;color:#666;padding:0 8px"></div><div id="tapHint">點 QR 位置對焦 · Tap QR to focus &nbsp;|&nbsp; 雙擊放大 · Double-tap = 2× close-up &nbsp;|&nbsp; 只掃黃框入面 · ONLY inside yellow box — 黃框外面嘅 QR 會被忽略 · QRs outside are ignored</div><div id="word">準備好<br>Ready</div><div id="py"></div><div id="status">● LISTENING... 指向下一個 QR</div><div id="meta">Speed 1.0x · Scan 1/4</div><div id="hint">唔好用手機相機 App，要用呢個畫面掃碼<br>Do NOT use phone camera app. Use THIS camera view.<br>太遠掃唔到 → 撳 🔍 近拍 / 2×，或行近啲 · Too far? Tap Close-up / 2× or move closer.<br>太暗 → 撳 🔦 燈 · Too dark? Tap Torch.<br>冇聲 → 睇上面 Voices 數目，0 = 呢部機冇 TTS 語音，要用 Audio TTS (需上網) · No sound? Check Voices count above.</div></div>
+<div id="roiDbg" style="font-size:11px;color:#666;padding:0 8px"></div><div id="jsqrDbg" style="font-size:11px;color:#666;padding:0 8px">jsQR: not loaded</div><div id="scanDbg" style="font-size:11px;color:#666;padding:0 8px">scan: waiting...</div><div id="tapHint">點 QR 位置對焦 · Tap QR to focus &nbsp;|&nbsp; 雙擊放大 · Double-tap = 2× close-up &nbsp;|&nbsp; 只掃黃框入面 · ONLY inside yellow box — 黃框外面嘅 QR 會被忽略 · QRs outside are ignored</div><div id="word">準備好<br>Ready</div><div id="py"></div><div id="status">● LISTENING... 指向下一個 QR</div><div id="meta">Speed 1.0x · Scan 1/4</div><div id="hint">唔好用手機相機 App，要用呢個畫面掃碼<br>Do NOT use phone camera app. Use THIS camera view.<br>太遠掃唔到 → 撳 🔍 近拍 / 2×，或行近啲 · Too far? Tap Close-up / 2× or move closer.<br>太暗 → 撳 🔦 燈 · Too dark? Tap Torch.<br>冇聲 → 睇上面 Voices 數目，0 = 呢部機冇 TTS 語音，要用 Audio TTS (需上網) · No sound? Check Voices count above.</div></div>
 <canvas id="canvas"></canvas>
 <script>
 // ANDROID 5 + EDGE 91 BUILD: classic script only, no module, no top-level import, no WASM voices.
@@ -258,57 +258,66 @@ async function tapFocus(xRatio,yRatio){
 }
 // Decode one canvas region. Returns string or null.
 async function tryDecodeCanvas(cnv){
-  if(detector){ try{ const codes=await detector.detect(cnv); if(codes && codes.length) return codes[0].rawValue; }catch(e){} }
-  if(jsQRFn){ try{ const ctx2=cnv.getContext('2d'); const d=ctx2.getImageData(0,0,cnv.width,cnv.height); const r=jsQRFn(d.data,cnv.width,cnv.height); if(r && r.data) return r.data; }catch(e){} }
+  // v5 bug: jsQR called with NO options. Default inversion handling misses
+  // white-on-black / glare / low-contrast QRs, which is common on old phones.
+  // v6: inversionAttempts:'attemptBoth' + binarized retry.
+  if(detector){ try{ var codes=await detector.detect(cnv); if(codes && codes.length) return codes[0].rawValue; }catch(e){} }
+  if(jsQRFn){
+    try{
+      var ctx2=cnv.getContext('2d');
+      var d=ctx2.getImageData(0,0,cnv.width,cnv.height);
+      var r=jsQRFn(d.data,cnv.width,cnv.height,{inversionAttempts:'attemptBoth'});
+      if(r && r.data) return r.data;
+      // Binarized retry: helps glare / dark / low contrast on old camera
+      var px=d.data;
+      for(var i=0;i<px.length;i+=4){ var g=px[i]*0.299+px[i+1]*0.587+px[i+2]*0.114; var c=g<128?0:255; px[i]=px[i+1]=px[i+2]=c; }
+      r=jsQRFn(px,cnv.width,cnv.height,{inversionAttempts:'attemptBoth'});
+      if(r && r.data) return r.data;
+    }catch(e){ window.__lastDecodeErr=String(e&&e.message?e.message:e); }
+  }
   return null;
 }
+// jsQR loader: v5 tried ONE CDN (jsdelivr) once, silently. On Edge 91 / Android 5 that
+// often fails (TLS / CDN block / timeout) and jsQRFn stayed null forever -> scan never decodes.
+// v6: try 3 CDNs in order, show status on screen, never stay silent.
+let jsQRStatus='not loaded';
+function setJsQRStatus(s){ jsQRStatus=s; var el=$('jsqrDbg'); if(el) el.textContent='jsQR: '+s; }
 async function loadJsQR(){
-  if(jsQRFn || jsQRLoading) return; jsQRLoading=true;
-  try{ await new Promise((res,rej)=>{ const s=document.createElement('script'); s.src='https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js'; s.onload=res; s.onerror=rej; document.head.appendChild(s); }); jsQRFn=window.jsQR||null; }catch(e){} jsQRLoading=false;
-}
-// ===== YELLOW-BOX-ONLY DECODING =====
-// Old bug: decodeFrame tried FULL frame first, so a QR outside the yellow box
-// won the race and spoke. Now: ONLY the pixels inside #scanBox are ever decoded.
-// Mapping: video uses object-fit:cover, so the displayed video is cropped.
-// We convert #scanBox (screen px) -> displayed-video px -> intrinsic video px.
-function getROI(){
-  const v=$('video'), box=$('scanBox');
-  if(!v || !v.videoWidth || !box) return null;
-  const vr=v.getBoundingClientRect(), br=box.getBoundingClientRect();
-  const VW=v.videoWidth, VH=v.videoHeight;
-  // object-fit:cover scale
-  const scale=Math.max(vr.width/VW, vr.height/VH);
-  const dispW=VW*scale, dispH=VH*scale;
-  const offX=(vr.width-dispW)/2, offY=(vr.height-dispH)/2; // displayed video offset inside <video> element (negative when cropped)
-  // Box coords relative to displayed video top-left
-  let x=(br.left - vr.left - offX)/scale;
-  let y=(br.top - vr.top - offY)/scale;
-  let w=br.width/scale, h=br.height/scale;
-  // Clamp to video bounds (box can slightly overflow on very wide screens)
-  x=Math.max(0,x); y=Math.max(0,y);
-  w=Math.min(VW-x,w); h=Math.min(VH-y,h);
-  return {x:Math.floor(x), y:Math.floor(y), w:Math.floor(w), h:Math.floor(h)};
+  if(jsQRFn) { setJsQRStatus('ready'); return; }
+  if(jsQRLoading) return; jsQRLoading=true; setJsQRStatus('loading...');
+  var urls=[
+    'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js',
+    'https://unpkg.com/jsqr@1.4.0/dist/jsQR.js',
+    'https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.min.js'
+  ];
+  for(var i=0;i<urls.length;i++){
+    try{
+      await new Promise(function(res,rej){ var s=document.createElement('script'); s.src=urls[i]; s.onload=res; s.onerror=rej; document.head.appendChild(s); });
+      if(window.jsQR){ jsQRFn=window.jsQR; setJsQRStatus('ready ('+urls[i].split('/')[2]+')'); jsQRLoading=false; return; }
+    }catch(e){ /* try next CDN */ }
+  }
+  setJsQRStatus('FAILED - all 3 CDNs blocked. Check internet / try Photo.');
+  jsQRLoading=false;
 }
 async function decodeFrame(){
   const v=$('video'); if(!v || !v.videoWidth) return null;
   const roi=getROI(); if(!roi || roi.w<40 || roi.h<40) return null;
-  const W=v.videoWidth, H=v.videoHeight;
-  // ONLY the yellow box. Upscale ROI to ~1100px so a small QR inside the box
-  // becomes large enough to decode, even if it only fills 1/3 of the box.
-  const out=1100;
-  scanCanvas.width=out; scanCanvas.height=Math.round(out*roi.h/roi.w);
-  scanCtx.fillStyle='#fff'; scanCtx.fillRect(0,0,scanCanvas.width,scanCanvas.height);
-  // drawImage with high-quality smoothing
-  scanCtx.imageSmoothingEnabled=true; scanCtx.imageSmoothingQuality='high';
-  scanCtx.drawImage(v, roi.x, roi.y, roi.w, roi.h, 0, 0, scanCanvas.width, scanCanvas.height);
-  let r=await tryDecodeCanvas(scanCanvas); if(r) return r;
-  // Second try: same ROI, extra contrast + sharper (helps glare / low light inside box)
+  window.__dbgAttempts=(window.__dbgAttempts||0)+1;
+  // v5 bug: ROI upscaled to 1100px only. On Android 5, jsQR at 1100px is slow + memory-heavy,
+  // and if that ONE scale fails, nothing else is tried. v6: try 700px, then 450px, then 1100px.
+  // 700px is the sweet spot for jsQR on old phones.
+  for(const out of [700, 450, 1100]){
+    scanCanvas.width=out; scanCanvas.height=Math.round(out*roi.h/roi.w);
+    scanCtx.fillStyle='#fff'; scanCtx.fillRect(0,0,scanCanvas.width,scanCanvas.height);
+    scanCtx.imageSmoothingEnabled=true; scanCtx.imageSmoothingQuality='high';
+    scanCtx.drawImage(v, roi.x, roi.y, roi.w, roi.h, 0, 0, scanCanvas.width, scanCanvas.height);
+    let r=await tryDecodeCanvas(scanCanvas); if(r) return r;
+  }
+  // Frame brightness check for debug (too dark = camera underexposed, not a decoder bug)
   try{
-    const d=scanCtx.getImageData(0,0,scanCanvas.width,scanCanvas.height);
-    const px=d.data;
-    for(let i=0;i<px.length;i+=4){ const g=(px[i]*0.299+px[i+1]*0.587+px[i+2]*0.114); const c=g<128?0:255; px[i]=px[i+1]=px[i+2]=c; }
-    scanCtx.putImageData(d,0,0);
-    r=await tryDecodeCanvas(scanCanvas); if(r) return r;
+    var d=scanCtx.getImageData(0,0,Math.min(100,scanCanvas.width),Math.min(100,scanCanvas.height));
+    var sum=0; for(var i=0;i<d.data.length;i+=4) sum+=d.data[i];
+    window.__dbgBright=Math.round(sum/(d.data.length/4));
   }catch(e){}
   return null;
 }
@@ -321,12 +330,12 @@ async function scanLoop(){
     else { scanMisses++; if(scanMisses===6) loadJsQR(); if(scanMisses===12) scanMisses=0; }
   }catch(e){}
   scanBusy=false;
-  if(Date.now()%1000<90){ try{ const roi=getROI(); const dbg=$('roiDbg'); if(dbg&&roi) dbg.textContent='ROI: '+roi.w+'×'+roi.h+' @ ('+roi.x+','+roi.y+') of '+$('video').videoWidth+'×'+$('video').videoHeight+' · outside ignored'; }catch(e){} }
+  if(Date.now()%1000<90){ try{ var sd=$('scanDbg'); if(sd) sd.textContent='scan: attempts '+(window.__dbgAttempts||0)+' · brightness '+(window.__dbgBright!==undefined?window.__dbgBright:'?')+' (0=black,255=white) · lastErr '+(window.__lastDecodeErr||'none')+' · video '+$('video').videoWidth+'x'+$('video').videoHeight; const roi=getROI(); const dbg=$('roiDbg'); if(dbg&&roi) dbg.textContent='ROI: '+roi.w+'×'+roi.h+' @ ('+roi.x+','+roi.y+') of '+$('video').videoWidth+'×'+$('video').videoHeight+' · outside ignored'; }catch(e){} }
   rafId=requestAnimationFrame(()=>setTimeout(scanLoop,70));
 }
 async function startCamera(){
   try{
-    detector=null; loadJsQR();
+    try{ if('BarcodeDetector' in window) detector=new BarcodeDetector({formats:['qr_code']}); }catch(e){ detector=null; } loadJsQR();
     // High-res + continuous focus/exposure — the single biggest win vs old 720p-ish default
     stream=await (async function(){
       var c={video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false};
@@ -346,7 +355,7 @@ async function startCamera(){
       $('torchBtn').onclick=()=>applyTorch(!torchOn);
       $('closeupBtn').onclick=()=>{ closeupMode=!closeupMode; $('closeupBtn').classList.toggle('on',closeupMode); const box=$('scanBox'); if(box) box.style.width=closeupMode?'46%':'72%'; if(closeupMode) applyZoom(Math.max(curZoom,2)); else applyZoom(1); };
       $('photoBtn').onclick=()=>$('fileInput').click();
-      $('fileInput').onchange=async e=>{ const f=e.target.files[0]; if(!f) return; const bmp=await createImageBitmap(f); scanCanvas.width=bmp.width; scanCanvas.height=bmp.height; scanCtx.drawImage(bmp,0,0); const val=await tryDecodeCanvas(scanCanvas); if(val){ flashOK(); onScan(val); } else $('status').textContent='❌ 相片冇 QR / No QR in photo — try closer photo'; };
+      $('fileInput').onchange=async e=>{ const f=e.target.files[0]; if(!f) return; await loadJsQR(); const bmp=await createImageBitmap(f); scanCanvas.width=bmp.width; scanCanvas.height=bmp.height; scanCtx.drawImage(bmp,0,0); const val=await tryDecodeCanvas(scanCanvas); if(val){ flashOK(); onScan(val); } else $('status').textContent='❌ 相片冇 QR / No QR in photo — try closer photo'; };
       v.addEventListener('click',e=>{ const r=v.getBoundingClientRect(); tapFocus((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height); });
       let lastTap=0; v.addEventListener('dblclick',()=>{ applyZoom(curZoom>=1.9?1:2); });
     }
