@@ -1,41 +1,45 @@
 <!DOCTYPE html>
 <html lang="zh-Hant-HK"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>QR Speak Trainer - Android 5 / Edge 91 - Voice Debug v9</title><style>
-*{box-sizing:border-box}body{margin:0;background:#000;color:#fff;font-family:system-ui,-apple-system,"PingFang HK","Microsoft JhengHei",sans-serif;text-align:center}
-#start{padding:28px 18px}#start h1{font-size:32px;margin:10px 0}#start p{color:#ccc;font-size:18px;line-height:1.6}
-button{font-size:26px;padding:20px 28px;border:0;border-radius:16px;background:#ffd600;color:#000;font-weight:800;width:100%;max-width:420px;touch-action:manipulation}
-#app{display:none}
-#viewWrap{position:relative;width:100%;max-height:56vh;overflow:hidden;background:#111;contain:paint}
-#video{width:100%;max-height:56vh;object-fit:cover;background:#111;display:block;touch-action:manipulation}
-#overlay{position:absolute;inset:0;pointer-events:none}
-#scanBox{position:absolute;left:50%;top:50%;width:68%;aspect-ratio:1;transform:translate(-50%,-50%);border:2px solid rgba(255,214,0,.9);border-radius:14px;box-shadow:0 0 0 9999px rgba(0,0,0,.38)}
-#scanBox.ok{border-color:#2eff7a;box-shadow:0 0 0 9999px rgba(0,0,0,.15),0 0 12px #2eff7a}
-#sweep{position:absolute;left:0;top:0;width:100%;height:100%;animation:sweep 1.8s ease-in-out infinite;will-change:transform}
-#sweep:before{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:#ffd600;box-shadow:0 0 6px #ffd600}
-@keyframes sweep{0%,100%{transform:translate3d(0,4%,0)}50%{transform:translate3d(0,94%,0)}}
-.c{position:absolute;width:28px;height:28px;border:5px solid #fff}
-.tl{top:-2px;left:-2px;border-right:0;border-bottom:0;border-radius:12px 0 0 0}
-.tr{top:-2px;right:-2px;border-left:0;border-bottom:0;border-radius:0 12px 0 0}
-.bl{bottom:-2px;left:-2px;border-right:0;border-top:0;border-radius:0 0 0 12px}
-.br{bottom:-2px;right:-2px;border-left:0;border-top:0;border-radius:0 0 12px 0}
-#scanControls{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;padding:8px}
-#scanControls button,#testYueBtn{font-size:16px;padding:10px 12px;width:auto;max-width:none}
-#scanControls button.on{background:#2eff7a}
-#testYueBtn{margin:4px}
-#zoomRow{display:flex;gap:10px;align-items:center;padding:0 14px;font-size:14px;color:#ccc}
-#zoomRow input{flex:1}
-#tapHint{font-size:13px;color:#aaa;padding:2px 8px 8px}
-#fileInput{display:none}
-#word{font-size:64px;line-height:1.1;margin:14px 6px;min-height:78px;word-break:break-word}
-#py{font-size:20px;color:#ffd600;min-height:26px}#status{font-size:22px;margin:8px}#meta{font-size:16px;color:#aaa}
-#hint{font-size:14px;color:#888;padding:8px}
-.d{font-size:11px;color:#666;padding:0 8px}#voicesDbg{font-size:11px;color:#aaa;padding:4px 8px;text-align:left;white-space:pre-wrap}
+<title>QR Speak Trainer v10</title><style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;background:#000;color:#fff;font-family:system-ui,-apple-system,"PingFang HK","Microsoft JhengHei",sans-serif;text-align:center}
+#app,#start{position:fixed;top:0;left:0;right:0;bottom:0;display:flex;flex-direction:column}
+#start{justify-content:center;align-items:center;padding:16px;z-index:9;background:#000}
+#start h1{font-size:7vmin;margin:2vmin}#start p{color:#ccc;font-size:4vmin;margin:2vmin;line-height:1.5}
+button,select,textarea,input{font:inherit;touch-action:manipulation}
+button{border:0;border-radius:12px;background:#222;color:#fff;font-weight:700;padding:10px 6px;min-height:46px}
+button.on,#startBtn,#sayBtn{background:#ffd600;color:#000}
+#startBtn{font-size:24px;padding:18px 36px}
+#viewWrap{position:relative;flex:1 1 0;min-height:0;overflow:hidden;background:#111}
+#video{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover}
+#scanBox{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border:3px solid #ffd600;border-radius:14px;box-shadow:0 0 0 9999px rgba(0,0,0,.38);pointer-events:none}
+#scanBox.ok{border-color:#2eff7a}
+#panel{flex:0 0 auto;display:flex;flex-direction:column;padding:4px 8px 8px}
+#card{height:24vh;display:flex;flex-direction:column;justify-content:center;overflow:hidden}
+#word{font-weight:800;line-height:1.15;word-break:break-word;font-size:9vmin}
+#py{color:#ffd600;font-size:14px;min-height:18px}#status{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#meta{font-size:12px;color:#888;min-height:16px}
+.hide #word{visibility:hidden}
+.row{display:flex;margin:4px -3px 0}.row>*{flex:1;margin:0 3px;min-width:0}
+#sheet{position:fixed;left:0;right:0;bottom:0;height:80%;background:#111;border-radius:18px 18px 0 0;display:none;flex-direction:column;padding:8px}
+#sheet.open{display:flex}
+.page{display:none;flex:1;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch;padding-top:8px;text-align:left}
+.page.on{display:block}
+.page button{display:block;width:100%;margin:6px 0}
+textarea,select,#qrOut{width:100%;background:#222;color:#fff;border:1px solid #444;border-radius:10px;padding:10px;margin:4px 0;font-size:16px}
+.d,#voicesDbg{font-size:12px;color:#999;white-space:pre-wrap;word-break:break-word;margin:6px 0}
+#help{font-size:15px;line-height:1.6;color:#ccc}#fileInput{display:none}
+@media (orientation:landscape){#app{flex-direction:row}#panel{width:44%;justify-content:center}#card{height:auto;flex:1}#word{font-size:8vmin}#sheet{left:auto;width:60%;height:100%;border-radius:0}}
 </style></head><body>
-<div id="start"><h1>點一下開始<br>Tap Once To Start</h1><p>之後唔使再撳<br>No more taps after this.<br>Just point at QR codes.</p><button id="startBtn">▶ 開始 / START</button><p>第一次會下載語音，之後離線都用到。<br>First time downloads voices once, then works offline.</p></div>
-<div id="app"><div id="viewWrap"><video id="video" playsinline muted></video><div id="overlay"><div id="scanBox"><div class="c tl"></div><div class="c tr"></div><div class="c bl"></div><div class="c br"></div><div id="sweep"></div></div></div></div>
-<div id="scanControls"><button id="torchBtn" type="button">🔦 燈 Torch</button><button id="closeupBtn" type="button">🔍 近拍 Close-up</button><button id="zoom2Btn" type="button">2×</button><button id="photoBtn" type="button">🖼 相簿 Photo</button><input type="file" id="fileInput" accept="image/*"></div>
-<div id="zoomRow"><span>－</span><input type="range" id="zoomSlider" min="1" max="4" step="0.1" value="1"><span>＋</span><span id="zoomVal">1.0×</span></div>
-<div id="roiDbg" class="d"></div><div id="jsqrDbg" class="d">jsQR: not loaded</div><div id="scanDbg" class="d">scan: waiting...</div><div id="voicesDbg"></div><button id="testYueBtn" type="button">🔊 Test Cantonese 測試廣東話</button><div id="tapHint">點 QR 位置對焦 · Tap QR to focus &nbsp;|&nbsp; 雙擊放大 · Double-tap = 2× close-up &nbsp;|&nbsp; 只掃黃框入面 · ONLY inside yellow box — 黃框外面嘅 QR 會被忽略 · QRs outside are ignored</div><div id="word">準備好<br>Ready</div><div id="py"></div><div id="status">● LISTENING... 指向下一個 QR</div><div id="meta">Speed 1.0x · Scan 1/4</div><div id="hint">唔好用手機相機 App，要用呢個畫面掃碼<br>Do NOT use phone camera app. Use THIS camera view.<br>太遠掃唔到 → 撳 🔍 近拍 / 2×，或行近啲 · Too far? Tap Close-up / 2× or move closer.<br>太暗 → 撳 🔦 燈 · Too dark? Tap Torch.<br>冇聲 → 睇上面 Voices 數目，0 = 呢部機冇 TTS 語音，要用 Audio TTS (需上網) · No sound? Check Voices count above.</div></div>
+<div id="start"><h1>點一下開始<br>Tap Once To Start</h1><p>掃 QR 碼，聽、跟住讀、估一估<br>Scan a QR code: listen, repeat or guess.</p><button id="startBtn">▶ 開始 / START</button></div>
+<div id="app"><div id="viewWrap"><video id="video" playsinline muted></video><div id="scanBox"></div></div>
+<div id="panel"><div id="card"><div id="word">準備好 Ready</div><div id="py"></div></div><div id="status">● LISTENING... 指向下一個 QR</div><div id="meta"></div>
+<div class="row" id="modes"><button data-m="listen" class="on">👂 聽 Listen</button><button data-m="repeat">🗣 跟讀 Repeat</button><button data-m="guess">❓ 估 Guess</button></div>
+<div class="row"><button id="replayBtn">↻ 重播 Replay</button><button id="stopBtn">■ 停 Stop</button><button id="menuBtn">☰ 更多 More</button></div></div></div>
+<div id="sheet"><div class="row" id="tabs"><button data-p="hist" class="on">紀錄 History</button><button data-p="type">打字 Type</button><button data-p="cam">相機 Camera</button><button data-p="info">說明 Help</button><button id="closeBtn">✕</button></div>
+<div class="page on" id="hist"><div id="histList"></div><button id="clearBtn">清除紀錄 Clear history</button></div>
+<div class="page" id="type"><textarea id="typeText" rows="3" placeholder="輸入字詞 Type a word or sentence"></textarea><select id="typeLang"><option value="yue">廣東話 Cantonese</option><option value="zh">普通話 Putonghua</option><option value="en">English</option></select><button id="sayBtn">🔊 讀出 Speak</button><p class="d">QR 內容（老師可用任何 QR 產生器） QR content for any QR generator:</p><input id="qrOut" readonly></div>
+<div class="page" id="cam"><button id="torchBtn">🔦 燈 Torch</button><button id="closeupBtn">🔍 近拍 Close-up</button><button id="zoom2Btn">2×</button><div class="row"><input type="range" id="zoomSlider" min="1" max="4" step="0.1" value="1"><span id="zoomVal" style="flex:0 0 48px">1.0×</span></div><button id="photoBtn">🖼 相簿 Photo</button><input type="file" id="fileInput" accept="image/*"><button id="testYueBtn">🔊 測試廣東話 Test Cantonese</button></div>
+<div class="page" id="info"><div id="help">只掃黃框入面 Only the yellow box is scanned.<br>同一張卡：移開 2 秒再掃 = 停止／重播。Same card: move it away for 2 seconds, then scan again to stop or replay.<br>每次播放速度 Speed per play: 1× → 0.75× → 0.5× → 1×<br>跟讀：聽完跟住講。Repeat: say it in the pause.<br>估：先聽，再撳字卡睇答案。Guess: listen, then tap the card to reveal.<br>撳畫面對焦，雙擊放大。Tap to focus, double-tap to zoom.<br>太遠用 2×，太暗開燈。Too far: 2×. Too dark: torch.<br>冇聲：睇下面語音數目。No sound: check the voice list below.</div><div id="voicesDbg"></div><div id="jsqrDbg" class="d"></div><div id="scanDbg" class="d"></div><div id="roiDbg" class="d"></div></div></div>
 <script>
 'use strict';
 // Low-end tuning. Raise CAM_W/CAM_H to 1920/1080 if small or distant QRs stop reading.
@@ -51,7 +55,7 @@ function parseSegments(q){return (q||'').split('|').filter(Boolean).map(function
 function decodeCompact(c){try{var j=JSON.parse(atob(c.replace(/-/g,'+').replace(/_/g,'/')));return{baseSpeed:j.s||1,repeat:j.r||1,segments:(j.q||[]).map(function(a){return a[0]==='p'?{type:'pause',ms:a[1]}:{type:'speak',lang:a[0],text:a[1]}})}}catch(e){return null}}
 function parseQR(input){var search=input;try{if(input.indexOf('http')===0)search=new URL(input).search}catch(e){}var p=new URLSearchParams(search);if(p.get('c')){var d=decodeCompact(p.get('c'));if(d)return d}return{baseSpeed:parseFloat(p.get('s')||'1'),repeat:parseInt(p.get('r')||'1'),segments:parseSegments(p.get('q')||'')}}
 function previewOf(t){try{return parseQR(t).segments.filter(function(s){return s.type==='speak'}).map(function(s){return s.text}).join(' / ')||t.slice(0,30)}catch(e){return t.slice(0,30)}}
-function speedFor(key,base){var c={};try{c=JSON.parse(localStorage.getItem('scanCounts'))||{}}catch(e){}var n=(c[key]||0)+1;c[key]=n;try{localStorage.setItem('scanCounts',JSON.stringify(c))}catch(e){}return base*[1,.75,.5,1][(n-1)%4]}
+function speedFor(key,base){var c={};try{c=JSON.parse(localStorage.getItem('scanCounts'))||{}}catch(e){}var n=(c[key]||0)+1;c[key]=n;if(Object.keys(c).length>200){c={};c[key]=n}try{localStorage.setItem('scanCounts',JSON.stringify(c))}catch(e){}return base*[1,.75,.5,1][(n-1)%4]}
 
 /* ---------- Speech ---------- */
 var voices=[],voicesPromise=null,shownVoices=null,gen=0,curAudio=null;
@@ -116,7 +120,7 @@ function speakAudio(text,lang,speed,g){
   });
 }
 async function speakOne(text,lang,speed,g){
-  setText(el.word,text);setText(el.py,lang==='yue'?'Cantonese':lang==='zh'?'Putonghua':'English');
+  showWord(text);setText(el.py,lang==='yue'?'Cantonese':lang==='zh'?'Putonghua':'English');
   await ensureVoices();if(g!==gen)return;
   var n='Voices: '+voices.length+' · ';renderVoices();setText(el.meta,n+'Trying TTS...');
   var ok=await speakSynth(text,lang,speed,g);if(g!==gen)return;
@@ -126,36 +130,6 @@ async function speakOne(text,lang,speed,g){
   if(ok){setText(el.meta,n+'🔊 Audio TTS');return}
   try{var u=new SpeechSynthesisUtterance(text);u.rate=speed;speechSynthesis.speak(u);setText(el.meta,n+'⚠️ TTS fallback (default voice)')}catch(e){}
   setText(el.status,'⚠️ 讀唔出聲 / No TTS voice on this phone — 請看大字 + 檢查 TTS 語音');
-}
-
-/* ---------- Scan actions: same QR again = stop, new QR = interrupt ---------- */
-var lastKey='',lastTime=0,speaking=false,curKey='',counts={};
-function stopSpeaking(){gen++;try{speechSynthesis.cancel()}catch(e){}if(curAudio){curAudio.pause();curAudio=null}}
-async function onScan(qr){
-  var now=Date.now(),key=hash(qr);
-  if(key===lastKey&&now-lastTime<1800)return;
-  lastKey=key;lastTime=now;
-  var preview=previewOf(qr);
-  try{if(navigator.vibrate)navigator.vibrate([120])}catch(e){}
-  counts[key]=(counts[key]||0)+1;
-  if(key===curKey&&speaking&&counts[key]%2===0){
-    stopSpeaking();speaking=false;curKey='';
-    setText(el.status,'■ STOPPED · 再掃一次重播 / Scan again to repeat');setText(el.word,preview);return;
-  }
-  stopSpeaking();var g=gen;speaking=true;curKey=key;
-  await sleep(120);if(g!==gen)return;
-  setText(el.status,'● SPEAKING... '+preview);setText(el.word,preview);
-  var c=parseQR(qr),speed=speedFor(key,c.baseSpeed);
-  setText(el.meta,'Speed '+speed.toFixed(2)+'x');
-  for(var r=0;r<c.repeat;r++){
-    for(var i=0;i<c.segments.length;i++){
-      var s=c.segments[i];
-      if(s.type==='pause')await sleep(s.ms);else await speakOne(s.text,s.lang,speed,g);
-      if(g!==gen)return;
-    }
-    if(r<c.repeat-1){await sleep(800);if(g!==gen)return}
-  }
-  speaking=false;curKey='';setText(el.status,'● DONE · 掃下一個 / Scan next QR');
 }
 
 /* ---------- Decoder: jsQR in a background worker, main thread as fallback ---------- */
@@ -220,7 +194,7 @@ async function scanLoop(){
   if(busy)return;busy=true;clearTimeout(scanTimer);
   try{
     if(!roi)roi=getROI();
-    if(roi&&roi.w>=40&&roi.h>=40&&!document.hidden){
+    if(roi&&roi.w>=40&&roi.h>=40&&!document.hidden&&!sheetOpen){
       // One pass per tick (3 sizes, then 3 black/white retries) keeps the screen responsive
       var out=SIZES[step%3],bin=step>=3;step=(step+1)%6;attempts++;
       cnv.width=out;cnv.height=Math.round(out*roi.h/roi.w);
@@ -240,8 +214,56 @@ async function scanLoop(){
 }
 function flashOK(){el.box.classList.add('ok');setTimeout(function(){el.box.classList.remove('ok')},400)}
 
-/* ---------- Camera ---------- */
-var stream=null,curZoom=1,torchOn=false,closeup=false,wired=false;
+/* ---------- Learning modes, history, controls ---------- */
+var mode='listen',sheetOpen=false,speaking=false,curKey='',lastQr='',seenKey='',seenAt=0,hist=[];
+try{hist=JSON.parse(localStorage.getItem('qrHistory'))||[]}catch(e){}
+function showWord(t){var n=t.length;el.word.style.fontSize=n<=6?'':n<=20?'7vmin':'5vmin';setText(el.word,t)}
+function stopSpeaking(){gen++;speaking=false;curKey='';try{speechSynthesis.cancel()}catch(e){}if(curAudio){curAudio.pause();curAudio=null}}
+function stopAll(){stopSpeaking();document.body.classList.remove('hide');setText(el.status,'■ STOPPED · 已停止')}
+function onScan(qr){
+  var key=hash(qr),now=Date.now(),held=key===seenKey&&now-seenAt<2000;
+  seenKey=key;seenAt=now;if(held)return;
+  try{if(navigator.vibrate)navigator.vibrate(120)}catch(e){}
+  if(speaking&&key===curKey)stopAll();else play(qr);
+}
+function remember(qr){
+  hist=[qr].concat(hist.filter(function(q){return q!==qr})).slice(0,40);
+  try{localStorage.setItem('qrHistory',JSON.stringify(hist))}catch(e){}
+}
+async function play(qr){
+  stopSpeaking();var g=gen,key=hash(qr),c=parseQR(qr);
+  speaking=true;curKey=key;lastQr=qr;remember(qr);
+  document.body.classList.toggle('hide',mode==='guess');
+  var label=mode==='guess'?'聽下係咩？ What is it?':previewOf(qr);
+  showWord(previewOf(qr));setText(el.py,'');
+  await sleep(120);if(g!==gen)return;
+  var speed=speedFor(key,c.baseSpeed);
+  for(var r=0;r<c.repeat;r++){
+    for(var i=0;i<c.segments.length;i++){
+      var s=c.segments[i];
+      if(s.type==='pause'){await sleep(s.ms)}else{
+        for(var t=0;t<(mode==='repeat'?2:1);t++){
+          setText(el.status,'● SPEAKING '+speed.toFixed(2)+'x · '+label);
+          await speakOne(s.text,s.lang,speed,g);if(g!==gen)return;
+          if(mode==='repeat'){setText(el.status,'🗣 到你講 Your turn');await sleep(Math.min(8000,1500+s.text.length*300));if(g!==gen)return}
+        }
+      }
+      if(g!==gen)return;
+    }
+    if(r<c.repeat-1){await sleep(800);if(g!==gen)return}
+  }
+  speaking=false;curKey='';
+  setText(el.status,mode==='guess'?'撳字卡睇答案 Tap the card to reveal':'● DONE · 掃下一個 Scan next QR');
+}
+function select(row,btn){var b=$(row).children;for(var i=0;i<b.length;i++)b[i].classList.toggle('on',b[i]===btn)}
+function renderHistory(){
+  var box=$('histList');box.textContent=hist.length?'':'未有紀錄 Nothing yet';
+  hist.forEach(function(q){var b=document.createElement('button');b.textContent=previewOf(q);b.onclick=function(){openSheet(false);play(q)};box.appendChild(b)});
+}
+function openSheet(o){sheetOpen=o;$('sheet').classList.toggle('open',o);if(o){stopSpeaking();renderHistory()}else scanLoop()}
+
+/* ---------- Camera: self-restarting for long sessions ---------- */
+var stream=null,curZoom=1,torchOn=false,closeup=false,starting=false,started=false,lastT=-1;
 function track(){return stream&&stream.getVideoTracks()[0]}
 function caps(){var t=track();return(t&&t.getCapabilities&&t.getCapabilities())||{}}
 function constrain(o){var t=track();return t?t.applyConstraints({advanced:[o]}):Promise.resolve()}
@@ -271,66 +293,84 @@ async function testCantonese(){
   }
   setText(el.status,'Done. If NONE spoke Cantonese, Edge cannot see that voice — see steps below.');
 }
-function wire(){
-  if(wired)return;wired=true;
-  var v=el.video;
-  $('zoomSlider').addEventListener('input',function(e){applyZoom(parseFloat(e.target.value))});
-  $('zoom2Btn').onclick=function(){applyZoom(curZoom>=1.9?1:2)};
-  $('torchBtn').onclick=function(){applyTorch(!torchOn)};
-  $('closeupBtn').onclick=function(){closeup=!closeup;$('closeupBtn').classList.toggle('on',closeup);el.box.style.width=closeup?'46%':'72%';resetRoi();applyZoom(closeup?Math.max(curZoom,2):1)};
-  $('photoBtn').onclick=function(){$('fileInput').click()};
-  $('testYueBtn').onclick=testCantonese;
-  $('fileInput').onchange=async function(e){
-    var f=e.target.files[0];if(!f)return;
-    clearTimeout(scanTimer);while(busy)await sleep(50);busy=true;clearTimeout(scanTimer);
-    var val=null;
-    try{
-      await loadJsQR();
-      var bmp=await createImageBitmap(f),big=Math.max(bmp.width,bmp.height);
-      // Small copy first (fast), full size only if that fails
-      var tries=big>1100?[1100/big,1]:[1];
-      for(var i=0;i<tries.length&&!val;i++){
-        cnv.width=Math.round(bmp.width*tries[i]);cnv.height=Math.round(bmp.height*tries[i]);
-        ctx.drawImage(bmp,0,0,cnv.width,cnv.height);
-        val=await decodeCanvas(false)||(ctx.drawImage(bmp,0,0,cnv.width,cnv.height),await decodeCanvas(true));
-      }
-    }catch(x){lastErr=String(x.message||x)}
-    busy=false;e.target.value='';
-    if(val){flashOK();onScan(val)}else setText(el.status,'❌ 相片冇 QR / No QR in photo — try closer photo');
-    scanLoop();
-  };
-  v.addEventListener('click',function(e){var r=v.getBoundingClientRect();tapFocus((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height)});
-  v.addEventListener('dblclick',function(){applyZoom(curZoom>=1.9?1:2)});
-  v.addEventListener('resize',resetRoi);
-  window.addEventListener('resize',resetRoi);
-  document.addEventListener('fullscreenchange',resetRoi);
+function sizeBox(){
+  var w=$('viewWrap'),s=Math.round(Math.min(w.clientWidth,w.clientHeight)*(closeup?.55:.8));
+  el.box.style.width=el.box.style.height=s+'px';resetRoi();
 }
+function stopCamera(){if(stream){stream.getTracks().forEach(function(t){t.onended=null;t.stop()});stream=null}}
 async function startCamera(){
+  if(starting||document.hidden)return;starting=true;
   try{
     if(!detector&&'BarcodeDetector' in window){try{detector=new BarcodeDetector({formats:['qr_code']})}catch(e){}}
-    loadJsQR();
+    loadJsQR();stopCamera();
     var c={video:{facingMode:{ideal:'environment'},width:{ideal:CAM_W},height:{ideal:CAM_H}},audio:false};
-    if(stream)stream.getTracks().forEach(function(t){t.stop()});
     if(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)stream=await navigator.mediaDevices.getUserMedia(c);
     else{var gum=navigator.webkitGetUserMedia||navigator.getUserMedia;stream=await new Promise(function(res,rej){gum.call(navigator,c,res,rej)})}
     el.video.srcObject=stream;await el.video.play();
+    track().onended=startCamera;
     var z=caps().zoom;if(z){$('zoomSlider').min=z.min||1;$('zoomSlider').max=Math.min(z.max||4,4)}
-    wire();resetRoi();scanLoop();
-  }catch(e){setTimeout(startCamera,3000)}
+    sizeBox();scanLoop();
+  }catch(e){setText(el.status,'📷 相機未就緒 Camera not ready — retrying / use More → Type');setTimeout(startCamera,4000)}
+  starting=false;
 }
-
+function wire(){
+  var v=el.video;
+  $('modes').onclick=function(e){var m=e.target.getAttribute('data-m');if(!m)return;mode=m;select('modes',e.target);stopAll()};
+  $('tabs').onclick=function(e){var p=e.target.getAttribute('data-p');if(!p)return;select('tabs',e.target);['hist','type','cam','info'].forEach(function(id){$(id).classList.toggle('on',id===p)})};
+  $('menuBtn').onclick=function(){openSheet(true)};$('closeBtn').onclick=function(){openSheet(false)};
+  $('stopBtn').onclick=stopAll;$('replayBtn').onclick=function(){if(lastQr)play(lastQr)};
+  $('card').onclick=function(){document.body.classList.remove('hide')};
+  $('clearBtn').onclick=function(){hist=[];try{localStorage.removeItem('qrHistory')}catch(e){}renderHistory()};
+  $('sayBtn').onclick=function(){
+    var t=$('typeText').value.replace(/\|/g,' ').trim();if(!t)return;
+    var qr='?q='+encodeURIComponent($('typeLang').value+':'+t);$('qrOut').value=qr;openSheet(false);play(qr);
+  };
+  $('zoomSlider').oninput=function(e){applyZoom(parseFloat(e.target.value))};
+  $('zoom2Btn').onclick=function(){applyZoom(curZoom>=1.9?1:2)};
+  $('torchBtn').onclick=function(){applyTorch(!torchOn)};
+  $('closeupBtn').onclick=function(){closeup=!closeup;$('closeupBtn').classList.toggle('on',closeup);sizeBox();applyZoom(closeup?Math.max(curZoom,2):1)};
+  $('testYueBtn').onclick=function(){openSheet(false);stopSpeaking();testCantonese()};
+  $('photoBtn').onclick=function(){$('fileInput').click()};
+  $('fileInput').onchange=async function(e){
+    var f=e.target.files[0];if(!f)return;openSheet(false);
+    while(busy)await sleep(50);busy=true;clearTimeout(scanTimer);
+    var val=null;
+    try{
+      await loadJsQR();
+      var bmp=await createImageBitmap(f),big=Math.max(bmp.width,bmp.height),tries=big>1100?[1100/big,1]:[1];
+      for(var i=0;i<tries.length&&!val;i++){
+        cnv.width=Math.round(bmp.width*tries[i]);cnv.height=Math.round(bmp.height*tries[i]);
+        ctx.drawImage(bmp,0,0,cnv.width,cnv.height);
+        val=await decodeCanvas(false)||await decodeCanvas(true);
+      }
+    }catch(x){lastErr=String(x.message||x)}
+    busy=false;e.target.value='';seenKey='';
+    if(val)onScan(val);else setText(el.status,'❌ 相片冇 QR No QR in photo');
+    scanLoop();
+  };
+  v.onclick=function(e){var r=v.getBoundingClientRect();tapFocus((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height)};
+  v.ondblclick=function(){applyZoom(curZoom>=1.9?1:2)};
+  v.addEventListener('resize',resetRoi);
+  window.addEventListener('resize',sizeBox);
+}
 /* ---------- Start ---------- */
 async function requestWakeLock(){try{await navigator.wakeLock.request('screen')}catch(e){}}
-document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')requestWakeLock()});
-$('startBtn').addEventListener('click',async function(){
-  $('startBtn').disabled=true;
+document.addEventListener('visibilitychange',function(){
+  if(!started)return;
+  if(document.hidden){stopSpeaking();stopCamera()}else{requestWakeLock();startCamera()}
+});
+setInterval(function(){
+  if(!started||document.hidden||starting||!stream)return;
+  var t=el.video.currentTime;if(t===lastT)startCamera();lastT=t;
+},8000);
+$('startBtn').onclick=async function(){
+  this.disabled=true;
   try{var A=window.AudioContext||window.webkitAudioContext,a=new A();await a.resume();a.close()}catch(e){}
   try{var u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u)}catch(e){}
   await ensureVoices();await requestWakeLock();
   try{await document.documentElement.requestFullscreen()}catch(e){}
-  try{localStorage.setItem('handsFreeStarted','1')}catch(e){}
-  $('start').style.display='none';$('app').style.display='block';
-  if(/[?&][qc]=/.test(location.search))onScan(location.href);
+  $('start').style.display='none';wire();started=true;
+  if(/[?&][qc]=/.test(location.search))play(location.href);
   startCamera();
-});
+};
 </script></body></html>
