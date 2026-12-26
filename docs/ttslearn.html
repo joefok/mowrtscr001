@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="zh-Hant-HK"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>QR Speak Trainer v10</title><style>
+<title>QR Speak Trainer v11</title><style>
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{height:100%;overflow:hidden;background:#000;color:#fff;font-family:system-ui,-apple-system,"PingFang HK","Microsoft JhengHei",sans-serif;text-align:center}
 #app,#start{position:fixed;top:0;left:0;right:0;bottom:0;display:flex;flex-direction:column}
@@ -43,7 +43,7 @@ textarea,select,#qrOut{width:100%;background:#222;color:#fff;border:1px solid #4
 <script>
 'use strict';
 // Low-end tuning. Raise CAM_W/CAM_H to 1920/1080 if small or distant QRs stop reading.
-var CAM_W=1280,CAM_H=720,SCAN_GAP=90;
+var CAM_W=1920,CAM_H=1080,SCAN_GAP=60; // use 1280/720 if preview stutters
 var $=function(id){return document.getElementById(id)};
 var sleep=function(ms){return new Promise(function(r){setTimeout(r,ms)})};
 var el={video:$('video'),box:$('scanBox'),status:$('status'),meta:$('meta'),word:$('word'),py:$('py')};
@@ -135,10 +135,21 @@ async function speakOne(text,lang,speed,g){
 /* ---------- Decoder: jsQR in a background worker, main thread as fallback ---------- */
 var CDNS=['https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js','https://unpkg.com/jsqr@1.4.0/dist/jsQR.js','https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.min.js'];
 var worker=null,qrState=0,qrReady=null,pending=null,detector=null,lastErr='none';
-function runJsQR(px,w,h,bin){
-  if(bin)for(var i=0;i<px.length;i+=4){var v=px[i]*.299+px[i+1]*.587+px[i+2]*.114<128?0:255;px[i]=px[i+1]=px[i+2]=v}
-  var r=self.jsQR(px,w,h,{inversionAttempts:'attemptBoth'});
-  return r&&r.data?r.data:null;
+function runJsQR(px,w,h,m){
+  // m: 0 as-is, 1 smooth (fills thermal dot gaps, cuts noise), 2 local threshold (dim/uneven), 3 also inverted
+  if(m===1||m===2){
+    var n=w*h,g=new Uint8Array(n),x,y,i,v;
+    for(i=0;i<n;i++)g[i]=(px[i*4]*77+px[i*4+1]*150+px[i*4+2]*29)>>8;
+    var W=w+1,S=new Uint32Array(W*(h+1));
+    for(y=0;y<h;y++){var row=0;for(x=0;x<w;x++){row+=g[y*w+x];S[(y+1)*W+x+1]=S[y*W+x+1]+row}}
+    var r=m===1?1:Math.max(8,w>>5);
+    for(y=0;y<h;y++){var y0=Math.max(0,y-r),y1=Math.min(h,y+r+1);for(x=0;x<w;x++){
+      var x0=Math.max(0,x-r),x1=Math.min(w,x+r+1),mean=(S[y1*W+x1]-S[y0*W+x1]-S[y1*W+x0]+S[y0*W+x0])/((x1-x0)*(y1-y0));
+      i=y*w+x;v=m===1?mean:(g[i]<mean*.92?0:255);px[i*4]=px[i*4+1]=px[i*4+2]=v;
+    }}
+  }
+  var q=self.jsQR(px,w,h,{inversionAttempts:m===3?'attemptBoth':'dontInvert'});
+  return q&&q.data?q.data:null;
 }
 function workerBody(urls){
   var from='';
@@ -181,7 +192,14 @@ async function decodeCanvas(bin){
 
 /* ---------- Yellow-box-only scanning ---------- */
 var roi=null,step=0,attempts=0,bright='?',lastDbg=0,scanTimer=0,busy=false,misses=0;
-var SIZES=[700,450,1100];
+var dimCount=0,autoTorch=true;
+function autoLight(){
+  dimCount=bright<60?dimCount+1:0;
+  if(dimCount!==3)return;
+  var c=caps().exposureCompensation;
+  if(c)constrain({exposureCompensation:c.max/2}).catch(function(){});
+  if(autoTorch&&!torchOn&&caps().torch)applyTorch(true);
+}
 function resetRoi(){roi=null}
 function getROI(){
   var v=el.video;if(!v.videoWidth)return null;
@@ -195,18 +213,22 @@ async function scanLoop(){
   try{
     if(!roi)roi=getROI();
     if(roi&&roi.w>=40&&roi.h>=40&&!document.hidden&&!sheetOpen){
-      // One pass per tick (3 sizes, then 3 black/white retries) keeps the screen responsive
-      var out=SIZES[step%3],bin=step>=3;step=(step+1)%6;attempts++;
-      cnv.width=out;cnv.height=Math.round(out*roi.h/roi.w);
-      ctx.drawImage(el.video,roi.x,roi.y,roi.w,roi.h,0,0,cnv.width,cnv.height);
+      // One pass per tick: [part of yellow box, target width, filter]
+      var P=[[1,800,0],[.6,700,0],[1,550,1],[.6,700,2],[1,1000,2],[1,700,3]][step];step=(step+1)%6;attempts++;
+      var sw=roi.w*P[0],sh=roi.h*P[0],sx=roi.x+(roi.w-sw)/2,sy=roi.y+(roi.h-sh)/2;
+      cnv.width=Math.round(Math.min(P[1],sw*1.5));cnv.height=Math.round(cnv.width*sh/sw);
+      ctx.globalAlpha=1;ctx.drawImage(el.video,sx,sy,sw,sh,0,0,cnv.width,cnv.height);
+      // Dim light: average 3 frames to reduce sensor noise (hold the card still)
+      if(bright<90)for(var f=2;f<=3;f++){await sleep(70);ctx.globalAlpha=1/f;ctx.drawImage(el.video,sx,sy,sw,sh,0,0,cnv.width,cnv.height)}
+      ctx.globalAlpha=1;
       var now=Date.now(),dbg=now-lastDbg>1000;
       if(dbg){
         lastDbg=now;
-        var p=ctx.getImageData(0,0,100,100).data,sum=0;for(var i=0;i<p.length;i+=4)sum+=p[i];bright=Math.round(sum/(p.length/4));
-        setText($('scanDbg'),'scan: attempts '+attempts+' · brightness '+bright+' (0=black,255=white) · lastErr '+lastErr+' · video '+el.video.videoWidth+'x'+el.video.videoHeight);
-        setText($('roiDbg'),'ROI: '+roi.w+'×'+roi.h+' @ ('+roi.x+','+roi.y+') of '+el.video.videoWidth+'×'+el.video.videoHeight+' · outside ignored');
+        var p=ctx.getImageData(cnv.width*.25|0,cnv.height*.25|0,100,100).data,sum=0;for(var i=0;i<p.length;i+=4)sum+=p[i+1];bright=Math.round(sum/(p.length/4));
+        autoLight();
+        setText($('scanDbg'),'scan: attempts '+attempts+' · brightness '+bright+' · lastErr '+lastErr+' · video '+el.video.videoWidth+'x'+el.video.videoHeight);
       }
-      var val=await decodeCanvas(bin);
+      var val=await decodeCanvas(P[2]);
       if(val){misses=0;flashOK();onScan(val)}else if(++misses>=12){misses=0;loadJsQR()}
     }
   }catch(e){lastErr=String(e.message||e)}
@@ -303,11 +325,13 @@ async function startCamera(){
   try{
     if(!detector&&'BarcodeDetector' in window){try{detector=new BarcodeDetector({formats:['qr_code']})}catch(e){}}
     loadJsQR();stopCamera();
-    var c={video:{facingMode:{ideal:'environment'},width:{ideal:CAM_W},height:{ideal:CAM_H}},audio:false};
+    var c={video:{frameRate:{ideal:15},facingMode:{ideal:'environment'},width:{ideal:CAM_W},height:{ideal:CAM_H}},audio:false};
     if(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)stream=await navigator.mediaDevices.getUserMedia(c);
     else{var gum=navigator.webkitGetUserMedia||navigator.getUserMedia;stream=await new Promise(function(res,rej){gum.call(navigator,c,res,rej)})}
     el.video.srcObject=stream;await el.video.play();
     track().onended=startCamera;
+    torchOn=false;dimCount=0;$('torchBtn').classList.remove('on');
+    constrain({focusMode:'continuous'}).catch(function(){});constrain({exposureMode:'continuous'}).catch(function(){});
     var z=caps().zoom;if(z){$('zoomSlider').min=z.min||1;$('zoomSlider').max=Math.min(z.max||4,4)}
     sizeBox();scanLoop();
   }catch(e){setText(el.status,'📷 相機未就緒 Camera not ready — retrying / use More → Type');setTimeout(startCamera,4000)}
@@ -323,11 +347,11 @@ function wire(){
   $('clearBtn').onclick=function(){hist=[];try{localStorage.removeItem('qrHistory')}catch(e){}renderHistory()};
   $('sayBtn').onclick=function(){
     var t=$('typeText').value.replace(/\|/g,' ').trim();if(!t)return;
-    var qr='?q='+encodeURIComponent($('typeLang').value+':'+t);$('qrOut').value=qr;openSheet(false);play(qr);
+    var qr='q='+$('typeLang').value+':'+t.replace(/[%&+#]/g,encodeURIComponent);$('qrOut').value=qr;openSheet(false);play(qr);
   };
   $('zoomSlider').oninput=function(e){applyZoom(parseFloat(e.target.value))};
   $('zoom2Btn').onclick=function(){applyZoom(curZoom>=1.9?1:2)};
-  $('torchBtn').onclick=function(){applyTorch(!torchOn)};
+  $('torchBtn').onclick=function(){autoTorch=false;applyTorch(!torchOn)};
   $('closeupBtn').onclick=function(){closeup=!closeup;$('closeupBtn').classList.toggle('on',closeup);sizeBox();applyZoom(closeup?Math.max(curZoom,2):1)};
   $('testYueBtn').onclick=function(){openSheet(false);stopSpeaking();testCantonese()};
   $('photoBtn').onclick=function(){$('fileInput').click()};
@@ -341,7 +365,7 @@ function wire(){
       for(var i=0;i<tries.length&&!val;i++){
         cnv.width=Math.round(bmp.width*tries[i]);cnv.height=Math.round(bmp.height*tries[i]);
         ctx.drawImage(bmp,0,0,cnv.width,cnv.height);
-        val=await decodeCanvas(false)||await decodeCanvas(true);
+        val=await decodeCanvas(3)||await decodeCanvas(2);
       }
     }catch(x){lastErr=String(x.message||x)}
     busy=false;e.target.value='';seenKey='';
