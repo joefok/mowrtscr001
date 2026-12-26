@@ -36,7 +36,7 @@
 <button id="runB">跑 B 段（出紙）</button>
 
 <h2>C 段 — 預期 FAILED，唔出紙</h2>
-<p>無效 CODE39 字元、QR 超過 300 bytes。兩個 job 都會入 queue、retry 之後 FAILED，要等一陣，唔好中途熄機。</p>
+<p>無效 CODE39 字元、QR 超過 300 bytes。兩個都應該即時回 400、唔入 queue、唔出紙。</p>
 <button id="runC" class="secondary">跑 C 段</button>
 
 <h2>結果 log</h2>
@@ -196,13 +196,21 @@ async function expectFailed(name, type, data, receiptId){
   if (s.status === 'FAILED') pass(name, 'FAILED: ' + (s.error || ''));
   else fail(name, '預期 FAILED，實際 ' + s.status);
 }
+async function expectRejected(name, type, data, receiptId){
+  var r = await req('POST', '/print/' + type, { data: data, receiptId: receiptId });
+  if (r.status === 400) pass(name + ' → 400 即時拒絕（唔入 queue）', r.text);
+  else if (r.json && r.json.jobId) { var st = await poll(r.json.jobId);
+    if (st.status === 'FAILED') pass(name + ' → FAILED（舊版行為）', st.error || '');
+    else fail(name, '預期 400/FAILED，實際 ' + st.status); }
+  else fail(name, 'HTTP ' + r.status + ' ' + r.text);
+}
 async function runC(){
-  setBusy(true); log('=== C 段（預期 FAILED）' + new Date().toLocaleString() + ' ===', 'info');
+  setBusy(true); log('=== C 段（預期 400 拒絕）' + new Date().toLocaleString() + ' ===', 'info');
   var stamp = Date.now();
   try {
-    await expectFailed('無效 CODE39 字元', 'barcode', 'ABC@123', 'ACC-BADBC-' + stamp);
+    await expectRejected('無效 CODE39 字元', 'barcode', 'ABC@123', 'ACC-BADBC-' + stamp);
     var long = ''; while (long.length < 301) long += 'x';
-    await expectFailed('QR 超過 300 bytes', 'qr', long, 'ACC-LONGQR-' + stamp);
+    await expectRejected('QR 超過 300 bytes', 'qr', long, 'ACC-LONGQR-' + stamp);
   } catch (err) { fail('C 段', err.message); }
   setBusy(false);
 }
