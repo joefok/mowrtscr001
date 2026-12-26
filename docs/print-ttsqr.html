@@ -187,8 +187,8 @@ $('newIdBtn').onclick=()=>{ $('receiptId').value='TTSQR-'+Date.now()+'-'+Math.fl
 $('ip').addEventListener('change',()=>{ localStorage.setItem('printbridge_ip',$('ip').value.trim()); health(); });
 $('token').addEventListener('change',()=>{ localStorage.setItem('printbridge_token',$('token').value.trim()); });
 $('testTextBtn').onclick=()=>doPrint('text',{data:'HELLO TEST 123'});
-$('testQrBtn').onclick=()=>doPrint('qr',{data:[STRIPPED]
-$('printQrBtn').onclick=async()=>{ try{ const r=await fetch($('qrImg').src); const blob=await r.blob(); const b64=await new Promise(res=>{ const fr=new FileReader(); fr.onload=()=>res(fr.result.split(',')[1]); fr.readAsDataURL(blob); }); log(`Print QR as /print/image, PNG ${Math.round(b64.length*0.75/1024)} KB`); await doPrint('image',{data:[STRIPPED] }catch(e){ log('Print QR image failed: '+e.message); } };
+$('testQrBtn').onclick=()=>doPrint('qr',{data:'HELLO'})
+$('printQrBtn').onclick=async()=>{ try{ const r=await fetch($('qrImg').src); const blob=await r.blob(); const b64=await new Promise(res=>{ const fr=new FileReader(); fr.onload=()=>res(fr.result.split(',')[1]); fr.readAsDataURL(blob); }); log(`Print QR as /print/image, PNG ${Math.round(b64.length*0.75/1024)} KB`); await doPrint('image',{data:b64}); }catch(e){ log('Print QR image failed: '+e.message); } };
 $('printTextBtn').onclick=()=>doPrint('text',{data:`TTS QR\nSpeed ${$('speed').value}\n${window.__currentQ||''}\n${window.__currentURL||''}`});
 $('ip').value=localStorage.getItem('printbridge_ip')||'192.168.1.100';
 $('token').value=localStorage.getItem('printbridge_token')||'';
