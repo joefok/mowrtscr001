@@ -25,13 +25,36 @@
 *{box-sizing:border-box}body{margin:0;background:#000;color:#fff;font-family:system-ui,-apple-system,"PingFang HK","Microsoft JhengHei",sans-serif;text-align:center}
 #start{padding:28px 18px}#start h1{font-size:32px;margin:10px 0}#start p{color:#ccc;font-size:18px;line-height:1.6}
 button{font-size:26px;padding:20px 28px;border:0;border-radius:16px;background:#ffd600;color:#000;font-weight:800;width:100%;max-width:420px}
-#app{display:none}#video{width:100%;max-height:52vh;object-fit:cover;background:#111}
+#app{display:none}
+#viewWrap{position:relative;width:100%;max-height:56vh;overflow:hidden;background:#111}
+#video{width:100%;max-height:56vh;object-fit:cover;background:#111;display:block}
+#overlay{position:absolute;inset:0;pointer-events:none}
+#scanBox{position:absolute;left:50%;top:50%;width:72%;aspect-ratio:1;transform:translate(-50%,-50%);border:2px solid rgba(255,214,0,.9);border-radius:14px;box-shadow:0 0 0 9999px rgba(0,0,0,.38)}
+#scanBox.ok{border-color:#2eff7a;box-shadow:0 0 0 9999px rgba(0,0,0,.15),0 0 24px #2eff7a}
+#scanLine{position:absolute;left:0;right:0;height:3px;background:#ffd600;box-shadow:0 0 12px #ffd600;animation:sweep 1.8s ease-in-out infinite}
+@keyframes sweep{0%,100%{top:4%}50%{top:94%}}
+.corner{position:absolute;width:28px;height:28px;border:5px solid #fff}
+.corner.tl{top:-2px;left:-2px;border-right:0;border-bottom:0;border-radius:12px 0 0 0}
+.corner.tr{top:-2px;right:-2px;border-left:0;border-bottom:0;border-radius:0 12px 0 0}
+.corner.bl{bottom:-2px;left:-2px;border-right:0;border-top:0;border-radius:0 0 0 12px}
+.corner.br{bottom:-2px;right:-2px;border-left:0;border-top:0;border-radius:0 0 12px 0}
+#scanControls{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;padding:8px}
+#scanControls button{font-size:16px;padding:10px 12px;width:auto;max-width:none}
+#scanControls button.on{background:#2eff7a}
+#zoomRow{display:flex;gap:10px;align-items:center;padding:0 14px;font-size:14px;color:#ccc}
+#zoomRow input{flex:1}
+#tapHint{font-size:13px;color:#aaa;padding:2px 8px 8px}
+#fileInput{display:none}
+
 #word{font-size:64px;line-height:1.1;margin:14px 6px;min-height:78px;word-break:break-word}
 #py{font-size:20px;color:#ffd600;min-height:26px}#status{font-size:22px;margin:8px}#meta{font-size:16px;color:#aaa}
 #hint{font-size:14px;color:#888;padding:8px}canvas{display:none}
 </style></head><body>
 <div id="start"><h1>點一下開始<br>Tap Once To Start</h1><p>之後唔使再撳<br>No more taps after this.<br>Just point at QR codes.</p><button id="startBtn">▶ 開始 / START</button><p>第一次會下載語音，之後離線都用到。<br>First time downloads voices once, then works offline.</p></div>
-<div id="app"><video id="video" playsinline muted></video><div id="word">準備好<br>Ready</div><div id="py"></div><div id="status">● LISTENING... 指向下一個 QR</div><div id="meta">Speed 1.0x · Scan 1/4</div><div id="hint">唔好用手機相機 App，要用呢個畫面掃碼<br>Do NOT use phone camera app. Use THIS camera view.</div></div>
+<div id="app"><div id="viewWrap"><video id="video" playsinline muted></video><div id="overlay"><div id="scanBox"><div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div><div id="scanLine"></div></div></div></div>
+<div id="scanControls"><button id="torchBtn" type="button">🔦 燈 Torch</button><button id="closeupBtn" type="button">🔍 近拍 Close-up</button><button id="zoom2Btn" type="button">2×</button><button id="photoBtn" type="button">🖼 相簿 Photo</button><input type="file" id="fileInput" accept="image/*"></div>
+<div id="zoomRow"><span>－</span><input type="range" id="zoomSlider" min="1" max="4" step="0.1" value="1"><span>＋</span><span id="zoomVal">1.0×</span></div>
+<div id="tapHint">點 QR 位置對焦 · Tap QR to focus &nbsp;|&nbsp; 雙擊放大 · Double-tap = 2× close-up &nbsp;|&nbsp; 對準黃框 · Keep QR inside yellow box</div><div id="word">準備好<br>Ready</div><div id="py"></div><div id="status">● LISTENING... 指向下一個 QR</div><div id="meta">Speed 1.0x · Scan 1/4</div><div id="hint">唔好用手機相機 App，要用呢個畫面掃碼<br>Do NOT use phone camera app. Use THIS camera view.<br>太遠掃唔到 → 撳 🔍 近拍 / 2×，或行近啲 · Too far? Tap Close-up / 2× or move closer.<br>太暗 → 撳 🔦 燈 · Too dark? Tap Torch.</div></div>
 <canvas id="canvas"></canvas>
 <script type="module">
 // ===== SINGLE FILE QR SPEAK TRAINER =====
@@ -82,8 +105,98 @@ let onScan = function(qrText){const now=Date.now(),key=hash(qrText);
     $('status').textContent='● SKIP → '+preview;
   } else { pendingInterruptKey=key; pendingInterruptTime=now; window.__skipCurrent=false; }
 }
-async function startCamera(){try{if('BarcodeDetector' in window)detector=new BarcodeDetector({formats:['qr_code']});stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false});$('video').srcObject=stream;await $('video').play();scanLoop()}catch(e){setTimeout(startCamera,3000)}}
-async function scanLoop(){try{if(detector){const codes=await detector.detect($('video'));if(codes.length)onScan(codes[0].rawValue)}}catch{}rafId=requestAnimationFrame(()=>setTimeout(scanLoop,120))}
+
+// ===== WECHAT-LIKE SCANNER v2 =====
+// Why old scan felt bad: full-frame only, 120ms, no zoom, no focus, no torch, no fallback.
+// New: high-res + continuous AF/AE + tap-to-focus + zoom + torch + ROI close-up crops
+//      + multi-scale retry (full / 70% / 40% centre, upscaled) + jsQR fallback + photo fallback.
+let scanBusy=false, scanMisses=0, closeupMode=false, torchOn=false, curZoom=1, jsQRFn=null, jsQRLoading=false;
+const scanCanvas=document.createElement('canvas'); const scanCtx=scanCanvas.getContext('2d',{willReadFrequently:true});
+function flashOK(){ const b=$('scanBox'); if(!b) return; b.classList.add('ok'); setTimeout(()=>b.classList.remove('ok'),400); }
+async function applyZoom(z){
+  curZoom=z; const zv=$('zoomVal'); if(zv) zv.textContent=z.toFixed(1)+'×';
+  const sl=$('zoomSlider'); if(sl && document.activeElement!==sl) sl.value=z;
+  try{ const tr=stream && stream.getVideoTracks()[0]; if(!tr) return; const caps=tr.getCapabilities&&tr.getCapabilities(); if(caps&&caps.zoom){ await tr.applyConstraints({advanced:[{zoom:Math.min(caps.max||4,Math.max(caps.min||1,z))}]}); } }catch(e){}
+  // Software zoom fallback: CSS scale keeps QR big even if hardware zoom unsupported
+  const v=$('video'); if(v) v.style.transform = z>1 ? `scale(${z})` : '';
+}
+async function applyTorch(on){
+  torchOn=on; const btn=$('torchBtn'); if(btn) btn.classList.toggle('on',on);
+  try{ const tr=stream && stream.getVideoTracks()[0]; if(tr) await tr.applyConstraints({advanced:[{torch:on}]}); }catch(e){ if(on) log('Torch not supported on this phone'); }
+}
+async function tapFocus(xRatio,yRatio){
+  try{ const tr=stream && stream.getVideoTracks()[0]; if(!tr) return;
+    const caps=tr.getCapabilities&&tr.getCapabilities();
+    const adv=[{focusMode:'single-shot'}];
+    if(caps && caps.pointsOfInterest) adv[0].pointsOfInterest=[{x:xRatio,y:yRatio}];
+    await tr.applyConstraints({advanced:adv});
+    setTimeout(()=>{ try{ tr.applyConstraints({advanced:[{focusMode:'continuous'}]}); }catch(e){} },1200);
+  }catch(e){}
+}
+// Decode one canvas region. Returns string or null.
+async function tryDecodeCanvas(cnv){
+  if(detector){ try{ const codes=await detector.detect(cnv); if(codes && codes.length) return codes[0].rawValue; }catch(e){} }
+  if(jsQRFn){ try{ const ctx2=cnv.getContext('2d'); const d=ctx2.getImageData(0,0,cnv.width,cnv.height); const r=jsQRFn(d.data,cnv.width,cnv.height); if(r && r.data) return r.data; }catch(e){} }
+  return null;
+}
+async function loadJsQR(){
+  if(jsQRFn || jsQRLoading) return; jsQRLoading=true;
+  try{ await new Promise((res,rej)=>{ const s=document.createElement('script'); s.src='https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js'; s.onload=res; s.onerror=rej; document.head.appendChild(s); }); jsQRFn=window.jsQR||null; }catch(e){} jsQRLoading=false;
+}
+async function decodeFrame(){
+  const v=$('video'); if(!v || !v.videoWidth) return null;
+  const W=v.videoWidth, H=v.videoHeight;
+  // Attempt 1: full frame at native res (best when QR is large / close)
+  scanCanvas.width=W; scanCanvas.height=H; scanCtx.drawImage(v,0,0,W,H);
+  let r=await tryDecodeCanvas(scanCanvas); if(r) return r;
+  // Attempt 2+ : centre ROI crops, upscaled — this is the "close-up" trick WeChat uses.
+  // Crop 70% then 40% of the frame, upscale to ~1000px so tiny / far QR becomes readable.
+  for(const frac of (closeupMode ? [0.42,0.30,0.60] : [0.70,0.45])){
+    const cw=Math.floor(W*frac), ch=Math.floor(H*frac);
+    const sx=Math.floor((W-cw)/2), sy=Math.floor((H-ch)/2);
+    const out=1000;
+    scanCanvas.width=out; scanCanvas.height=Math.round(out*ch/cw);
+    scanCtx.fillStyle='#fff'; scanCtx.fillRect(0,0,scanCanvas.width,scanCanvas.height);
+    scanCtx.drawImage(v,sx,sy,cw,ch,0,0,scanCanvas.width,scanCanvas.height);
+    r=await tryDecodeCanvas(scanCanvas); if(r) return r;
+  }
+  return null;
+}
+async function scanLoop(){
+  if(scanBusy){ rafId=requestAnimationFrame(()=>setTimeout(scanLoop,60)); return; }
+  scanBusy=true;
+  try{
+    const val=await decodeFrame();
+    if(val){ scanMisses=0; flashOK(); onScan(val); }
+    else { scanMisses++; if(scanMisses===6) loadJsQR(); if(scanMisses===12) scanMisses=0; }
+  }catch(e){}
+  scanBusy=false;
+  rafId=requestAnimationFrame(()=>setTimeout(scanLoop,70));
+}
+async function startCamera(){
+  try{
+    if('BarcodeDetector' in window) detector=new BarcodeDetector({formats:['qr_code']});
+    // High-res + continuous focus/exposure — the single biggest win vs old 720p-ish default
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080},focusMode:{ideal:'continuous'},exposureMode:{ideal:'continuous'},whiteBalanceMode:{ideal:'continuous'}},audio:false});
+    const v=$('video'); v.srcObject=stream; await v.play();
+    // Set zoom slider range from real capabilities
+    try{ const tr=stream.getVideoTracks()[0]; const caps=tr.getCapabilities&&tr.getCapabilities(); if(caps&&caps.zoom){ const sl=$('zoomSlider'); sl.min=caps.min||1; sl.max=Math.min(caps.max||4,4); } }catch(e){}
+    // Wire controls once
+    if(!$('zoomSlider').dataset.wired){
+      $('zoomSlider').dataset.wired='1';
+      $('zoomSlider').addEventListener('input',e=>applyZoom(parseFloat(e.target.value)));
+      $('zoom2Btn').onclick=()=>applyZoom(curZoom>=1.9?1:2);
+      $('torchBtn').onclick=()=>applyTorch(!torchOn);
+      $('closeupBtn').onclick=()=>{ closeupMode=!closeupMode; $('closeupBtn').classList.toggle('on',closeupMode); if(closeupMode) applyZoom(Math.max(curZoom,2)); else applyZoom(1); };
+      $('photoBtn').onclick=()=>$('fileInput').click();
+      $('fileInput').onchange=async e=>{ const f=e.target.files[0]; if(!f) return; const bmp=await createImageBitmap(f); scanCanvas.width=bmp.width; scanCanvas.height=bmp.height; scanCtx.drawImage(bmp,0,0); const val=await tryDecodeCanvas(scanCanvas); if(val){ flashOK(); onScan(val); } else $('status').textContent='❌ 相片冇 QR / No QR in photo — try closer photo'; };
+      v.addEventListener('click',e=>{ const r=v.getBoundingClientRect(); tapFocus((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height); });
+      let lastTap=0; v.addEventListener('dblclick',()=>{ applyZoom(curZoom>=1.9?1:2); });
+    }
+    scanLoop();
+  }catch(e){ setTimeout(startCamera,3000); }
+}
+
 $('startBtn').addEventListener('click',async()=>{await unlockAudio();await requestWakeLock();try{await document.documentElement.requestFullscreen()}catch{}localStorage.setItem('handsFreeStarted','1');$('start').style.display='none';$('app').style.display='block';if(location.search.includes('q=')||location.search.includes('c=')){queue.push(location.href);processQueue()}await startCamera();try{if('serviceWorker' in navigator){const sw=`const C='tts-v1';self.addEventListener('fetch',e=>{e.respondWith(caches.match(e.request).then(h=>h||fetch(e.request).then(r=>{const c=r.clone();caches.open(C).then(x=>x.put(e.request,c));return r}))})`;const blob=new Blob([sw],{type:'text/javascript'});await navigator.serviceWorker.register(URL.createObjectURL(blob));await navigator.storage.persist()}}catch{}});
 // If page was opened with ?m=scan, show START immediately (still 1 tap needed by browser)
 
