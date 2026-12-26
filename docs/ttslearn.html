@@ -21,7 +21,7 @@
   font-family: "Optimistic Mono", ui-monospace, monospace;
 }
 </style><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>QR Speak Trainer - Android 5 / Edge 91 - Fixed Decode</title><style>
+<title>QR Speak Trainer - Android 5 / Edge 91 - Fixed Decode v7 (getROI restored)</title><style>
 *{box-sizing:border-box}body{margin:0;background:#000;color:#fff;font-family:system-ui,-apple-system,"PingFang HK","Microsoft JhengHei",sans-serif;text-align:center}
 #start{padding:28px 18px}#start h1{font-size:32px;margin:10px 0}#start p{color:#ccc;font-size:18px;line-height:1.6}
 button{font-size:26px;padding:20px 28px;border:0;border-radius:16px;background:#ffd600;color:#000;font-weight:800;width:100%;max-width:420px}
@@ -298,6 +298,25 @@ async function loadJsQR(){
   }
   setJsQRStatus('FAILED - all 3 CDNs blocked. Check internet / try Photo.');
   jsQRLoading=false;
+}
+// ===== YELLOW-BOX-ONLY DECODING =====
+// ONLY the pixels inside #scanBox are ever decoded.
+// Mapping: video uses object-fit:cover, so the displayed video is cropped.
+// We convert #scanBox (screen px) -> displayed-video px -> intrinsic video px.
+function getROI(){
+  const v=$('video'), box=$('scanBox');
+  if(!v || !v.videoWidth || !box) return null;
+  const vr=v.getBoundingClientRect(), br=box.getBoundingClientRect();
+  const VW=v.videoWidth, VH=v.videoHeight;
+  const scale=Math.max(vr.width/VW, vr.height/VH);
+  const dispW=VW*scale, dispH=VH*scale;
+  const offX=(vr.width-dispW)/2, offY=(vr.height-dispH)/2;
+  let x=(br.left - vr.left - offX)/scale;
+  let y=(br.top - vr.top - offY)/scale;
+  let w=br.width/scale, h=br.height/scale;
+  x=Math.max(0,x); y=Math.max(0,y);
+  w=Math.min(VW-x,w); h=Math.min(VH-y,h);
+  return {x:Math.floor(x), y:Math.floor(y), w:Math.floor(w), h:Math.floor(h)};
 }
 async function decodeFrame(){
   const v=$('video'); if(!v || !v.videoWidth) return null;
