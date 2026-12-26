@@ -1,467 +1,336 @@
 <!DOCTYPE html>
-<html lang="zh-Hant-HK"><head><style>
-@font-face {
-  font-family: "Optimistic";
-  font-style: normal;
-  font-weight: 400 600;
-  font-display: swap;
-  src: url("/fonts/OptimisticAI_VF_Optimized.woff2") format("woff2");
-}
-@font-face {
-  font-family: "Optimistic Mono";
-  font-style: normal;
-  font-weight: 400;
-  font-display: swap;
-  src: url("/fonts/OptimisticMono_W_TextRegular.woff2") format("woff2");
-}
-:where(html) {
-  font-family: "Optimistic", system-ui, sans-serif;
-}
-:where(code, pre, kbd, samp) {
-  font-family: "Optimistic Mono", ui-monospace, monospace;
-}
-</style><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>QR Speak Trainer - Android 5 / Edge 91 - Voice Debug v8</title><style>
+<html lang="zh-Hant-HK"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>QR Speak Trainer - Android 5 / Edge 91 - Voice Debug v9</title><style>
 *{box-sizing:border-box}body{margin:0;background:#000;color:#fff;font-family:system-ui,-apple-system,"PingFang HK","Microsoft JhengHei",sans-serif;text-align:center}
 #start{padding:28px 18px}#start h1{font-size:32px;margin:10px 0}#start p{color:#ccc;font-size:18px;line-height:1.6}
-button{font-size:26px;padding:20px 28px;border:0;border-radius:16px;background:#ffd600;color:#000;font-weight:800;width:100%;max-width:420px}
+button{font-size:26px;padding:20px 28px;border:0;border-radius:16px;background:#ffd600;color:#000;font-weight:800;width:100%;max-width:420px;touch-action:manipulation}
 #app{display:none}
-#viewWrap{position:relative;width:100%;max-height:56vh;overflow:hidden;background:#111}
-#video{width:100%;max-height:56vh;object-fit:cover;background:#111;display:block}
+#viewWrap{position:relative;width:100%;max-height:56vh;overflow:hidden;background:#111;contain:paint}
+#video{width:100%;max-height:56vh;object-fit:cover;background:#111;display:block;touch-action:manipulation}
 #overlay{position:absolute;inset:0;pointer-events:none}
 #scanBox{position:absolute;left:50%;top:50%;width:68%;aspect-ratio:1;transform:translate(-50%,-50%);border:2px solid rgba(255,214,0,.9);border-radius:14px;box-shadow:0 0 0 9999px rgba(0,0,0,.38)}
-#scanBox.ok{border-color:#2eff7a;box-shadow:0 0 0 9999px rgba(0,0,0,.15),0 0 24px #2eff7a}
-#scanLine{position:absolute;left:0;right:0;height:3px;background:#ffd600;box-shadow:0 0 12px #ffd600;animation:sweep 1.8s ease-in-out infinite}
-@keyframes sweep{0%,100%{top:4%}50%{top:94%}}
-.corner{position:absolute;width:28px;height:28px;border:5px solid #fff}
-.corner.tl{top:-2px;left:-2px;border-right:0;border-bottom:0;border-radius:12px 0 0 0}
-.corner.tr{top:-2px;right:-2px;border-left:0;border-bottom:0;border-radius:0 12px 0 0}
-.corner.bl{bottom:-2px;left:-2px;border-right:0;border-top:0;border-radius:0 0 0 12px}
-.corner.br{bottom:-2px;right:-2px;border-left:0;border-top:0;border-radius:0 0 12px 0}
+#scanBox.ok{border-color:#2eff7a;box-shadow:0 0 0 9999px rgba(0,0,0,.15),0 0 12px #2eff7a}
+#sweep{position:absolute;left:0;top:0;width:100%;height:100%;animation:sweep 1.8s ease-in-out infinite;will-change:transform}
+#sweep:before{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:#ffd600;box-shadow:0 0 6px #ffd600}
+@keyframes sweep{0%,100%{transform:translate3d(0,4%,0)}50%{transform:translate3d(0,94%,0)}}
+.c{position:absolute;width:28px;height:28px;border:5px solid #fff}
+.tl{top:-2px;left:-2px;border-right:0;border-bottom:0;border-radius:12px 0 0 0}
+.tr{top:-2px;right:-2px;border-left:0;border-bottom:0;border-radius:0 12px 0 0}
+.bl{bottom:-2px;left:-2px;border-right:0;border-top:0;border-radius:0 0 0 12px}
+.br{bottom:-2px;right:-2px;border-left:0;border-top:0;border-radius:0 0 12px 0}
 #scanControls{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;padding:8px}
-#scanControls button{font-size:16px;padding:10px 12px;width:auto;max-width:none}
+#scanControls button,#testYueBtn{font-size:16px;padding:10px 12px;width:auto;max-width:none}
 #scanControls button.on{background:#2eff7a}
+#testYueBtn{margin:4px}
 #zoomRow{display:flex;gap:10px;align-items:center;padding:0 14px;font-size:14px;color:#ccc}
 #zoomRow input{flex:1}
 #tapHint{font-size:13px;color:#aaa;padding:2px 8px 8px}
 #fileInput{display:none}
-
 #word{font-size:64px;line-height:1.1;margin:14px 6px;min-height:78px;word-break:break-word}
 #py{font-size:20px;color:#ffd600;min-height:26px}#status{font-size:22px;margin:8px}#meta{font-size:16px;color:#aaa}
-#hint{font-size:14px;color:#888;padding:8px}canvas{display:none}
+#hint{font-size:14px;color:#888;padding:8px}
+.d{font-size:11px;color:#666;padding:0 8px}#voicesDbg{font-size:11px;color:#aaa;padding:4px 8px;text-align:left;white-space:pre-wrap}
 </style></head><body>
 <div id="start"><h1>點一下開始<br>Tap Once To Start</h1><p>之後唔使再撳<br>No more taps after this.<br>Just point at QR codes.</p><button id="startBtn">▶ 開始 / START</button><p>第一次會下載語音，之後離線都用到。<br>First time downloads voices once, then works offline.</p></div>
-<div id="app"><div id="viewWrap"><video id="video" playsinline muted></video><div id="overlay"><div id="scanBox"><div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div><div id="scanLine"></div></div></div></div>
+<div id="app"><div id="viewWrap"><video id="video" playsinline muted></video><div id="overlay"><div id="scanBox"><div class="c tl"></div><div class="c tr"></div><div class="c bl"></div><div class="c br"></div><div id="sweep"></div></div></div></div>
 <div id="scanControls"><button id="torchBtn" type="button">🔦 燈 Torch</button><button id="closeupBtn" type="button">🔍 近拍 Close-up</button><button id="zoom2Btn" type="button">2×</button><button id="photoBtn" type="button">🖼 相簿 Photo</button><input type="file" id="fileInput" accept="image/*"></div>
 <div id="zoomRow"><span>－</span><input type="range" id="zoomSlider" min="1" max="4" step="0.1" value="1"><span>＋</span><span id="zoomVal">1.0×</span></div>
-<div id="roiDbg" style="font-size:11px;color:#666;padding:0 8px"></div><div id="jsqrDbg" style="font-size:11px;color:#666;padding:0 8px">jsQR: not loaded</div><div id="scanDbg" style="font-size:11px;color:#666;padding:0 8px">scan: waiting...</div><div id="voicesDbg" style="font-size:11px;color:#aaa;padding:4px 8px;text-align:left;white-space:pre-wrap"></div><button id="testYueBtn" type="button" style="font-size:16px;padding:10px 12px;width:auto;max-width:none;margin:4px">🔊 Test Cantonese 測試廣東話</button><div id="tapHint">點 QR 位置對焦 · Tap QR to focus &nbsp;|&nbsp; 雙擊放大 · Double-tap = 2× close-up &nbsp;|&nbsp; 只掃黃框入面 · ONLY inside yellow box — 黃框外面嘅 QR 會被忽略 · QRs outside are ignored</div><div id="word">準備好<br>Ready</div><div id="py"></div><div id="status">● LISTENING... 指向下一個 QR</div><div id="meta">Speed 1.0x · Scan 1/4</div><div id="hint">唔好用手機相機 App，要用呢個畫面掃碼<br>Do NOT use phone camera app. Use THIS camera view.<br>太遠掃唔到 → 撳 🔍 近拍 / 2×，或行近啲 · Too far? Tap Close-up / 2× or move closer.<br>太暗 → 撳 🔦 燈 · Too dark? Tap Torch.<br>冇聲 → 睇上面 Voices 數目，0 = 呢部機冇 TTS 語音，要用 Audio TTS (需上網) · No sound? Check Voices count above.</div></div>
-<canvas id="canvas"></canvas>
+<div id="roiDbg" class="d"></div><div id="jsqrDbg" class="d">jsQR: not loaded</div><div id="scanDbg" class="d">scan: waiting...</div><div id="voicesDbg"></div><button id="testYueBtn" type="button">🔊 Test Cantonese 測試廣東話</button><div id="tapHint">點 QR 位置對焦 · Tap QR to focus &nbsp;|&nbsp; 雙擊放大 · Double-tap = 2× close-up &nbsp;|&nbsp; 只掃黃框入面 · ONLY inside yellow box — 黃框外面嘅 QR 會被忽略 · QRs outside are ignored</div><div id="word">準備好<br>Ready</div><div id="py"></div><div id="status">● LISTENING... 指向下一個 QR</div><div id="meta">Speed 1.0x · Scan 1/4</div><div id="hint">唔好用手機相機 App，要用呢個畫面掃碼<br>Do NOT use phone camera app. Use THIS camera view.<br>太遠掃唔到 → 撳 🔍 近拍 / 2×，或行近啲 · Too far? Tap Close-up / 2× or move closer.<br>太暗 → 撳 🔦 燈 · Too dark? Tap Torch.<br>冇聲 → 睇上面 Voices 數目，0 = 呢部機冇 TTS 語音，要用 Audio TTS (需上網) · No sound? Check Voices count above.</div></div>
 <script>
-// ANDROID 5 + EDGE 91 BUILD: classic script only, no module, no top-level import, no WASM voices.
-// ===== SINGLE FILE QR SPEAK TRAINER =====
-// QR container: ?s=1.0&r=1&q=yue:蘋果|p800|zh:苹果|p800|en:apple  OR compact ?c=base64url-json
-// Speed cycle: 1st=base, 2nd=base*0.75, 3rd=base*0.5, 4th=base(reset). Persisted in localStorage.
-// Voices: system speechSynthesis only on this build.
-// No Sherpa / no WASM on Android 5 Edge 91 - system TTS only.
-const $=id=>document.getElementById(id);
-const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-const hash=s=>{let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return String(h>>>0)};
-let queue=[],isSpeaking=false,lastKey='',lastTime=0,wakeLock=null,stream=null,detector=null,rafId=null;
-let currentKey='',currentLabel='',pendingInterruptKey='',pendingInterruptTime=0;
-let sherpa=null, voices={};
-function getCounts(){try{return JSON.parse(localStorage.getItem('scanCounts')||'{}')}catch{return{}}}
-function speedFor(qrKey,base){const c=getCounts();const n=(c[qrKey]||0)+1;c[qrKey]=n;localStorage.setItem('scanCounts',JSON.stringify(c));const f=[1,.75,.5,1][(n-1)%4];return {speed:base*f,count:n}}
-function parseSegments(q){return (q||'').split('|').filter(Boolean).map(p=>{if(p.startsWith('p'))return{type:'pause',ms:parseInt(p.slice(1))||800};const i=p.indexOf(':');return{type:'speak',lang:p.slice(0,i)||'yue',text:p.slice(i+1)}})}
-function decodeCompact(c){try{const j=JSON.parse(atob(c.replace(/-/g,'+').replace(/_/g,'/')));return{baseSpeed:j.s||1,repeat:j.r||1,segments:(j.q||[]).map(a=>a[0]==='p'?{type:'pause',ms:a[1]}:{type:'speak',lang:a[0],text:a[1]})}}catch{return null}}
-function parseQR(input){let search=input;try{if(input.startsWith('http'))search=new URL(input).search}catch{}const p=new URLSearchParams(search);if(p.get('c')){const d=decodeCompact(p.get('c'));if(d)return d}return{baseSpeed:parseFloat(p.get('s')||'1'),repeat:parseInt(p.get('r')||'1'),segments:parseSegments(p.get('q')||'')}} 
-async function unlockAudio(){try{const C=window.AudioContext||window.webkitAudioContext;const ctx=new C();const o=ctx.createOscillator(),g=ctx.createGain();g.gain.value=0.0001;o.connect(g);g.connect(ctx.destination);o.start();o.stop(ctx.currentTime+0.05);await ctx.resume()}catch{}}
-async function requestWakeLock(){try{wakeLock=await navigator.wakeLock.request('screen')}catch{}}
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')requestWakeLock()});
-async function loadVoice(lang){ return null; }
-// ===== WIDE-COMPAT TTS (Android 5 + Edge 91) =====
-// Why old speakOne was silent on Edge 91 / Android 5:
-//  1. getVoices() returns [] at first, and onvoiceschanged often never fires on old Edge.
-//  2. Setting only u.lang='yue-Hant-HK' with NO voice -> Edge has no such voice -> silently does nothing, no onerror.
-//  3. speechSynthesis.cancel() on old Chromium can wedge the engine: next speak() never starts.
-//  4. No fallback at all: if synthesis fails, nothing speaks.
-// Fix: pick a REAL voice object, try a lang-fallback chain, detect silent failure by timeout,
-//      then fall back to <audio> Google TTS (plain <audio> tag, works on very old browsers).
-let __voices=null, __voicesReady=false;
+'use strict';
+// Low-end tuning. Raise CAM_W/CAM_H to 1920/1080 if small or distant QRs stop reading.
+var CAM_W=1280,CAM_H=720,SCAN_GAP=90;
+var $=function(id){return document.getElementById(id)};
+var sleep=function(ms){return new Promise(function(r){setTimeout(r,ms)})};
+var el={video:$('video'),box:$('scanBox'),status:$('status'),meta:$('meta'),word:$('word'),py:$('py')};
+function setText(e,t){if(e.textContent!==t)e.textContent=t}
+function hash(s){var h=2166136261;for(var i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return String(h>>>0)}
+
+/* ---------- QR content ---------- */
+function parseSegments(q){return (q||'').split('|').filter(Boolean).map(function(p){if(p[0]==='p')return{type:'pause',ms:parseInt(p.slice(1))||800};var i=p.indexOf(':');return{type:'speak',lang:p.slice(0,i)||'yue',text:p.slice(i+1)}})}
+function decodeCompact(c){try{var j=JSON.parse(atob(c.replace(/-/g,'+').replace(/_/g,'/')));return{baseSpeed:j.s||1,repeat:j.r||1,segments:(j.q||[]).map(function(a){return a[0]==='p'?{type:'pause',ms:a[1]}:{type:'speak',lang:a[0],text:a[1]}})}}catch(e){return null}}
+function parseQR(input){var search=input;try{if(input.indexOf('http')===0)search=new URL(input).search}catch(e){}var p=new URLSearchParams(search);if(p.get('c')){var d=decodeCompact(p.get('c'));if(d)return d}return{baseSpeed:parseFloat(p.get('s')||'1'),repeat:parseInt(p.get('r')||'1'),segments:parseSegments(p.get('q')||'')}}
+function previewOf(t){try{return parseQR(t).segments.filter(function(s){return s.type==='speak'}).map(function(s){return s.text}).join(' / ')||t.slice(0,30)}catch(e){return t.slice(0,30)}}
+function speedFor(key,base){var c={};try{c=JSON.parse(localStorage.getItem('scanCounts'))||{}}catch(e){}var n=(c[key]||0)+1;c[key]=n;try{localStorage.setItem('scanCounts',JSON.stringify(c))}catch(e){}return base*[1,.75,.5,1][(n-1)%4]}
+
+/* ---------- Speech ---------- */
+var voices=[],voicesPromise=null,shownVoices=null,gen=0,curAudio=null;
+function getVoices(){try{return speechSynthesis.getVoices()||[]}catch(e){return[]}}
 function ensureVoices(){
-  return new Promise(function(res){
-    try{
-      var v=speechSynthesis.getVoices();
-      if(v && v.length){ __voices=v; __voicesReady=true; return res(v); }
-    }catch(e){}
-    var done=false;
-    function finish(){ if(done) return; done=true; try{ __voices=speechSynthesis.getVoices()||[]; }catch(e){ __voices=[]; } __voicesReady=true; res(__voices); }
-    try{ speechSynthesis.onvoiceschanged=finish; }catch(e){}
-    setTimeout(finish, 1500); // never wait forever on old Edge
+  var v=getVoices();if(v.length){voices=v;return Promise.resolve()}
+  if(!voicesPromise)voicesPromise=new Promise(function(res){
+    var done=function(){voices=getVoices();res()};
+    try{speechSynthesis.onvoiceschanged=done}catch(e){}
+    setTimeout(done,1500);
   });
+  return voicesPromise;
 }
 function pickVoice(lang){
-  var list=__voices||[];
-  // v8: match by NAME too. Installed Cantonese on Android 5 often reports as
-  // lang='zh-HK' or 'zh-TW' but name='Cantonese' / '廣東話' / '粵語' — lang-only match misses it.
-  if(lang==='yue'){
-    for(var j=0;j<list.length;j++){
-      var nm=(list[j].name||'').toLowerCase();
-      if(nm.indexOf('cantonese')>=0 || nm.indexOf('yue')>=0 || nm.indexOf('粵')>=0 || nm.indexOf('廣東')>=0) return list[j];
-    }
-  }
-  var cands = lang==='yue' ? ['yue-Hant-HK','yue-HK','yue','zh-HK','zh-TW','zh-CN','zh','en-HK','en-US','en']
-    : lang==='zh' ? ['zh-CN','zh-TW','zh-HK','zh','yue-Hant-HK','en-US','en']
-    : ['en-US','en-GB','en','zh-CN','zh'];
-  for(var i=0;i<cands.length;i++){
-    var want=cands[i].toLowerCase();
-    for(var j=0;j<list.length;j++){
-      var lv=(list[j].lang||'').toLowerCase();
-      if(lv===want) return list[j];
-    }
-  }
-  for(var j=0;j<list.length;j++){ var lv=(list[j].lang||'').toLowerCase(); if(lv.indexOf(cands[0].split('-')[0])===0) return list[j]; }
-  return list.length ? list[0] : null;
+  var i,j,L=function(v){return(v.lang||'').toLowerCase()};
+  if(lang==='yue')for(i=0;i<voices.length;i++)if(/cantonese|yue|粵|廣東/i.test(voices[i].name||''))return voices[i];
+  var c=(lang==='yue'?'yue-Hant-HK,yue-HK,yue,zh-HK,zh-TW,zh-CN,zh,en-HK,en-US,en':lang==='zh'?'zh-CN,zh-TW,zh-HK,zh,yue-Hant-HK,en-US,en':'en-US,en-GB,en,zh-CN,zh').toLowerCase().split(',');
+  for(i=0;i<c.length;i++)for(j=0;j<voices.length;j++)if(L(voices[j])===c[i])return voices[j];
+  for(j=0;j<voices.length;j++)if(L(voices[j]).indexOf(c[0].split('-')[0])===0)return voices[j];
+  return voices[0]||null;
 }
-function renderVoicesDbg(){
-  var el=$('voicesDbg'); if(!el) return;
-  var list=__voices||[];
-  if(!list.length){ el.textContent='Voices: (none) — Edge sees 0 voices. See steps below.'; return; }
-  el.innerHTML='Voices Edge sees ('+list.length+'):<br>'+list.map(function(v,i){ return (i+1)+'. '+(v.name||'?')+' ['+(v.lang||'?')+']'+(v.default?' (default)':''); }).join('<br>');
+function renderVoices(){
+  var t=voices.length?'Voices Edge sees ('+voices.length+'):\n'+voices.map(function(v,i){return(i+1)+'. '+(v.name||'?')+' ['+(v.lang||'?')+']'+(v.default?' (default)':'')}).join('\n'):'Voices: (none) — Edge sees 0 voices. See steps below.';
+  if(t!==shownVoices){shownVoices=t;$('voicesDbg').textContent=t}
 }
-function speakViaSynthesis(text, lang, speed){
+function speakSynth(text,lang,speed,g){
   return new Promise(function(resolve){
-    var settled=false;
-    function done(ok){ if(settled) return; settled=true; resolve(ok); }
+    var settled=false,timer;
+    function done(ok){if(settled)return;settled=true;clearTimeout(timer);resolve(ok)}
     try{
-      // Un-wedge old engine: cancel + resume, small delay before speak
-      try{ speechSynthesis.cancel(); }catch(e){}
-      try{ if(speechSynthesis.paused) speechSynthesis.resume(); }catch(e){}
-      var u=new SpeechSynthesisUtterance(text);
-      var voice=pickVoice(lang);
-      if(voice){ u.voice=voice; u.lang=voice.lang; } // set REAL voice, not just lang tag
-      else { u.lang = lang==='yue'?'zh-HK':lang==='zh'?'zh-CN':'en-US'; }
-      u.rate=Math.min(1.2,Math.max(0.4,speed));
-      u.volume=1; u.pitch=1;
-      u.onend=function(){ done(true); };
-      u.onerror=function(){ done(false); };
-      // Silent-failure detector: if no onend in (len-based) time, treat as failed -> audio fallback
-      var wait=Math.min(12000, Math.max(3000, text.length*350/speed + 2000));
-      setTimeout(function(){ if(!settled){ try{ speechSynthesis.cancel(); }catch(e){} done(false); } }, wait);
-      setTimeout(function(){ try{ speechSynthesis.speak(u); }catch(e){ done(false); } }, 120);
-    }catch(e){ done(false); }
+      speechSynthesis.cancel();if(speechSynthesis.paused)speechSynthesis.resume();
+      var u=new SpeechSynthesisUtterance(text),v=pickVoice(lang);
+      if(v){u.voice=v;u.lang=v.lang}else u.lang=lang==='yue'?'zh-HK':lang==='zh'?'zh-CN':'en-US';
+      u.rate=Math.min(1.2,Math.max(.4,speed));
+      u.onend=function(){done(true)};u.onerror=function(){done(false)};
+      timer=setTimeout(function(){if(g===gen)speechSynthesis.cancel();done(false)},Math.min(12000,Math.max(3000,text.length*350/speed+2000)));
+      setTimeout(function(){if(g!==gen)return done(false);try{speechSynthesis.speak(u)}catch(e){done(false)}},120);
+    }catch(e){done(false)}
   });
 }
-function ttsLangCode(lang){ return lang==='yue'?'yue':lang==='zh'?'zh-CN':'en'; }
-function splitForAudio(text){
-  // Google TTS ~200 chars per request. Split on punctuation / length.
-  var parts=[], cur='';
-  // No lookbehind regex here: it is a SyntaxError on very old browsers and would kill the whole file.
-  var chunks=[];
-  var buf='';
-  for(var i=0;i<text.length;i++){ buf+=text[i]; if('。！？；，、,.!?;'.indexOf(text[i])>=0){ chunks.push(buf); buf=''; } }
-  if(buf) chunks.push(buf);
-  if(!chunks.length) chunks=[text];
-  chunks.forEach(function(ch){
-    if((cur+ch).length>120 && cur){ parts.push(cur); cur=ch; } else cur+=ch;
-  });
-  if(cur) parts.push(cur);
-  return parts.filter(Boolean);
+function splitText(text){
+  var chunks=[],buf='',parts=[],cur='';
+  for(var i=0;i<text.length;i++){buf+=text[i];if('。！？；，、,.!?;'.indexOf(text[i])>=0){chunks.push(buf);buf=''}}
+  if(buf)chunks.push(buf);
+  chunks.forEach(function(c){if((cur+c).length>120&&cur){parts.push(cur);cur=c}else cur+=c});
+  if(cur)parts.push(cur);
+  return parts;
 }
-function speakViaAudio(text, lang, speed){
-  // Fallback 2: <audio> + Google Translate TTS. No Web Speech, no WASM, no CORS issue for <audio>.
-  // Works on Edge 91 / Android 5 where speechSynthesis is broken. Needs internet (same as voices download).
+function speakAudio(text,lang,speed,g){
   return new Promise(function(resolve){
-    var parts=splitForAudio(text);
-    var idx=0, ok=false;
-    function playNext(){
-      if(idx>=parts.length){ resolve(ok); return; }
-      var q=encodeURIComponent(parts[idx]);
-      var url='https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&q='+q+'&tl='+ttsLangCode(lang);
-      var a=new Audio();
-      a.src=url;
-      a.playbackRate=Math.min(1.2,Math.max(0.5,speed));
-      a.onended=function(){ ok=true; idx++; playNext(); };
-      a.onerror=function(){ idx++; playNext(); }; // skip bad chunk, try next
-      var p=null;
-      try{ p=a.play(); }catch(e){ idx++; playNext(); return; }
-      if(p && p.catch) p.catch(function(){ idx++; playNext(); });
-      setTimeout(function(){ if(!a.ended && !a.paused){ /* still playing */ } }, 0);
+    var parts=splitText(text),i=0,ok=false,tl=lang==='yue'?'yue':lang==='zh'?'zh-CN':'en';
+    var timer=setTimeout(function(){resolve(ok)},Math.min(20000,parts.length*6000+3000));
+    function next(){
+      if(g!==gen||i>=parts.length){clearTimeout(timer);return resolve(ok)}
+      var a=curAudio=new Audio('https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&q='+encodeURIComponent(parts[i++])+'&tl='+tl),skipped=false;
+      var skip=function(){if(!skipped){skipped=true;next()}};
+      a.defaultPlaybackRate=a.playbackRate=Math.min(1.2,Math.max(.5,speed));
+      a.onended=function(){ok=true;next()};a.onerror=skip;
+      var p=a.play();if(p&&p.catch)p.catch(skip);
     }
-    playNext();
-    setTimeout(function(){ resolve(ok); }, Math.min(20000, parts.length*6000+3000));
+    next();
   });
 }
-async function speakOne(text,lang,speed){
-  $('word').textContent=text;
-  $('py').textContent=lang==='yue'?'Cantonese':lang==='zh'?'Putonghua':'English';
-  await ensureVoices();
-  var vcount=(__voices||[]).length; renderVoicesDbg();
-  $('meta').textContent='Voices: '+vcount+' · Trying TTS...';
-  // Try 1: system speechSynthesis with REAL voice object
-  var ok=false;
-  try{ ok=await speakViaSynthesis(text,lang,speed); }catch(e){ ok=false; }
-  if(ok){ $('meta').textContent='Voices: '+vcount+' · 🔊 System TTS'; return; }
-  // Try 2: audio TTS (Google) — the one that saves Android 5 Edge 91
-  $('meta').textContent='Voices: '+vcount+' · System TTS failed → trying Audio TTS...';
-  $('status').textContent='● System TTS silent, trying Audio TTS...';
-  try{ ok=await speakViaAudio(text,lang,speed); }catch(e){ ok=false; }
-  if(ok){ $('meta').textContent='Voices: '+vcount+' · 🔊 Audio TTS'; return; }
-  // Try 3: last resort — synthesis again with default voice, no lang tag at all (some old Edge only speaks with default)
-  try{
-    var u2=new SpeechSynthesisUtterance(text); u2.rate=speed;
-    speechSynthesis.speak(u2);
-    $('meta').textContent='Voices: '+vcount+' · ⚠️ TTS fallback (default voice)';
-  }catch(e){}
-  // Show text big on screen even if audio still fails, so student can still read
-  $('status').textContent='⚠️ 讀唔出聲 / No TTS voice on this phone — 請看大字 + 檢查 TTS 語音';
-}
-async function playContainer(qrText){window.__skipCurrent=false;const c=parseQR(qrText);const key=hash(qrText);const {speed,count}=speedFor(key,c.baseSpeed);$('meta').textContent=`Speed ${speed.toFixed(2)}x · Scan ${((count-1)%4)+1}/4 · ${count===4?'Reset → 1.0x':''}`;for(let r=0;r<c.repeat;r++){for(const seg of c.segments){if(window.__skipCurrent){window.__skipCurrent=false;return;}if(seg.type==='pause')await sleep(seg.ms);else await speakOne(seg.text,seg.lang,speed)}if(r<c.repeat-1)await sleep(800)}}
-async function processQueue(){if(isSpeaking)return;isSpeaking=true;while(queue.length){const item=queue.shift();currentKey=item.key;currentLabel=item.preview;$('status').textContent='● SPEAKING... '+currentLabel;await playContainer(item.qrText);currentKey='';$('status').textContent=queue.length?('● NEXT: '+queue[0].preview+' · LISTENING...'):'● LISTENING... 指向下一個 QR';await sleep(500)}isSpeaking=false}
-function previewOf(qrText){try{const c=parseQR(qrText);return c.segments.filter(s=>s.type==='speak').map(s=>s.text).join(' / ')||qrText.slice(0,30)}catch{return qrText.slice(0,30)}}
-let onScan = function(qrText){const now=Date.now(),key=hash(qrText);
-  // 1. Same QR held in camera = ignore (debounce)
-  if(key===lastKey&&now-lastTime<2500)return;
-  lastKey=key;lastTime=now;
-  const preview=previewOf(qrText);
-  // 2. If not speaking, play immediately
-  if(!isSpeaking){queue.push({key,qrText,preview});processQueue();return}
-  // 3. If same as current speaking, queue slower repeat AFTER current finishes (do not interrupt)
-  if(key===currentKey){if(!queue.some(q=>q.key===key))queue.push({key,qrText,preview});$('status').textContent='● SPEAKING... '+currentLabel+' · 已排隊: '+preview+' (播完先講)';return}
-  // 4. If already queued, ignore duplicate
-  if(queue.some(q=>q.key===key)){return}
-  // 5. NEW QR while speaking: QUEUE, do NOT interrupt. Show queue.
-  queue.push({key,qrText,preview});
-  $('status').textContent='● SPEAKING... '+currentLabel+' · 已排隊 Next: '+queue.map(q=>q.preview).join(' → ');
-  // 6. Intentional interrupt: scan SAME new QR twice within 3s = user really wants to skip now
-  if(key===pendingInterruptKey&&now-pendingInterruptTime<3000){
-    // clear queue except this one, and mark interrupt - playContainer checks this flag via queue priority
-    // Implementation: move this item to front, and set skip flag consumed by speakOne loop
-    const idx=queue.findIndex(q=>q.key===key); if(idx>0){const [it]=queue.splice(idx,1);queue.unshift(it)}
-    pendingInterruptKey=''; window.__skipCurrent=true;
-    $('status').textContent='● SKIP → '+preview;
-  } else { pendingInterruptKey=key; pendingInterruptTime=now; window.__skipCurrent=false; }
+async function speakOne(text,lang,speed,g){
+  setText(el.word,text);setText(el.py,lang==='yue'?'Cantonese':lang==='zh'?'Putonghua':'English');
+  await ensureVoices();if(g!==gen)return;
+  var n='Voices: '+voices.length+' · ';renderVoices();setText(el.meta,n+'Trying TTS...');
+  var ok=await speakSynth(text,lang,speed,g);if(g!==gen)return;
+  if(ok){setText(el.meta,n+'🔊 System TTS');return}
+  setText(el.meta,n+'System TTS failed → trying Audio TTS...');setText(el.status,'● System TTS silent, trying Audio TTS...');
+  ok=await speakAudio(text,lang,speed,g);if(g!==gen)return;
+  if(ok){setText(el.meta,n+'🔊 Audio TTS');return}
+  try{var u=new SpeechSynthesisUtterance(text);u.rate=speed;speechSynthesis.speak(u);setText(el.meta,n+'⚠️ TTS fallback (default voice)')}catch(e){}
+  setText(el.status,'⚠️ 讀唔出聲 / No TTS voice on this phone — 請看大字 + 檢查 TTS 語音');
 }
 
-// ===== WECHAT-LIKE SCANNER v2 =====
-// Why old scan felt bad: full-frame only, 120ms, no zoom, no focus, no torch, no fallback.
-// New: high-res + continuous AF/AE + tap-to-focus + zoom + torch + ROI close-up crops
-//      + multi-scale retry (full / 70% / 40% centre, upscaled) + jsQR fallback + photo fallback.
-let scanBusy=false, scanMisses=0, closeupMode=false, torchOn=false, curZoom=1, jsQRFn=null, jsQRLoading=false;
-const scanCanvas=document.createElement('canvas'); const scanCtx=scanCanvas.getContext('2d',{willReadFrequently:true});
-function flashOK(){ const b=$('scanBox'); if(!b) return; b.classList.add('ok'); setTimeout(()=>b.classList.remove('ok'),400); }
-async function applyZoom(z){
-  curZoom=z; const zv=$('zoomVal'); if(zv) zv.textContent=z.toFixed(1)+'×';
-  const sl=$('zoomSlider'); if(sl && document.activeElement!==sl) sl.value=z;
-  try{ const tr=stream && stream.getVideoTracks()[0]; if(!tr) return; const caps=tr.getCapabilities&&tr.getCapabilities(); if(caps&&caps.zoom){ await tr.applyConstraints({advanced:[{zoom:Math.min(caps.max||4,Math.max(caps.min||1,z))}]}); } }catch(e){}
-  // NO CSS scale on video: it would move the QR out of the yellow box and break ROI mapping.
-  // ROI upscale (1100px in decodeFrame) already enlarges the QR in software.
+/* ---------- Scan actions: same QR again = stop, new QR = interrupt ---------- */
+var lastKey='',lastTime=0,speaking=false,curKey='',counts={};
+function stopSpeaking(){gen++;try{speechSynthesis.cancel()}catch(e){}if(curAudio){curAudio.pause();curAudio=null}}
+async function onScan(qr){
+  var now=Date.now(),key=hash(qr);
+  if(key===lastKey&&now-lastTime<1800)return;
+  lastKey=key;lastTime=now;
+  var preview=previewOf(qr);
+  try{if(navigator.vibrate)navigator.vibrate([120])}catch(e){}
+  counts[key]=(counts[key]||0)+1;
+  if(key===curKey&&speaking&&counts[key]%2===0){
+    stopSpeaking();speaking=false;curKey='';
+    setText(el.status,'■ STOPPED · 再掃一次重播 / Scan again to repeat');setText(el.word,preview);return;
+  }
+  stopSpeaking();var g=gen;speaking=true;curKey=key;
+  await sleep(120);if(g!==gen)return;
+  setText(el.status,'● SPEAKING... '+preview);setText(el.word,preview);
+  var c=parseQR(qr),speed=speedFor(key,c.baseSpeed);
+  setText(el.meta,'Speed '+speed.toFixed(2)+'x');
+  for(var r=0;r<c.repeat;r++){
+    for(var i=0;i<c.segments.length;i++){
+      var s=c.segments[i];
+      if(s.type==='pause')await sleep(s.ms);else await speakOne(s.text,s.lang,speed,g);
+      if(g!==gen)return;
+    }
+    if(r<c.repeat-1){await sleep(800);if(g!==gen)return}
+  }
+  speaking=false;curKey='';setText(el.status,'● DONE · 掃下一個 / Scan next QR');
 }
-async function applyTorch(on){
-  torchOn=on; const btn=$('torchBtn'); if(btn) btn.classList.toggle('on',on);
-  try{ const tr=stream && stream.getVideoTracks()[0]; if(tr) await tr.applyConstraints({advanced:[{torch:on}]}); }catch(e){ if(on) log('Torch not supported on this phone'); }
+
+/* ---------- Decoder: jsQR in a background worker, main thread as fallback ---------- */
+var CDNS=['https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js','https://unpkg.com/jsqr@1.4.0/dist/jsQR.js','https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.min.js'];
+var worker=null,qrState=0,qrReady=null,pending=null,detector=null,lastErr='none';
+function runJsQR(px,w,h,bin){
+  if(bin)for(var i=0;i<px.length;i+=4){var v=px[i]*.299+px[i+1]*.587+px[i+2]*.114<128?0:255;px[i]=px[i+1]=px[i+2]=v}
+  var r=self.jsQR(px,w,h,{inversionAttempts:'attemptBoth'});
+  return r&&r.data?r.data:null;
 }
-async function tapFocus(xRatio,yRatio){
-  try{ const tr=stream && stream.getVideoTracks()[0]; if(!tr) return;
-    const caps=tr.getCapabilities&&tr.getCapabilities();
-    const adv=[{focusMode:'single-shot'}];
-    if(caps && caps.pointsOfInterest) adv[0].pointsOfInterest=[{x:xRatio,y:yRatio}];
-    await tr.applyConstraints({advanced:adv});
-    setTimeout(()=>{ try{ tr.applyConstraints({advanced:[{focusMode:'continuous'}]}); }catch(e){} },1200);
-  }catch(e){}
+function workerBody(urls){
+  var from='';
+  for(var i=0;i<urls.length&&!from;i++){try{importScripts(urls[i]);if(self.jsQR)from=urls[i]}catch(e){}}
+  postMessage({ready:from});
+  onmessage=function(e){var d=e.data,v=null,err='';try{v=runJsQR(new Uint8ClampedArray(d.buf),d.w,d.h,d.bin)}catch(x){err=String(x.message||x)}postMessage({val:v,err:err})};
 }
-// Decode one canvas region. Returns string or null.
-async function tryDecodeCanvas(cnv){
-  // v5 bug: jsQR called with NO options. Default inversion handling misses
-  // white-on-black / glare / low-contrast QRs, which is common on old phones.
-  // v6: inversionAttempts:'attemptBoth' + binarized retry.
-  if(detector){ try{ var codes=await detector.detect(cnv); if(codes && codes.length) return codes[0].rawValue; }catch(e){} }
-  if(jsQRFn){
+function setQr(s){setText($('jsqrDbg'),'jsQR: '+s)}
+function loadJsQR(){
+  if(qrState===2)return Promise.resolve();
+  if(qrReady)return qrReady;
+  setQr('loading...');
+  qrReady=new Promise(function(resolve){
+    function ok(url){qrState=2;setQr('ready ('+url.split('/')[2]+')');resolve()}
+    async function mainThread(){
+      if(worker){worker.terminate();worker=null}
+      for(var i=0;i<CDNS.length;i++){
+        try{await new Promise(function(res,rej){var s=document.createElement('script');s.src=CDNS[i];s.onload=res;s.onerror=rej;document.head.appendChild(s)});if(window.jsQR)return ok(CDNS[i])}catch(e){}
+      }
+      setQr('FAILED - all 3 CDNs blocked. Check internet / try Photo.');qrReady=null;resolve();
+    }
     try{
-      var ctx2=cnv.getContext('2d');
-      var d=ctx2.getImageData(0,0,cnv.width,cnv.height);
-      var r=jsQRFn(d.data,cnv.width,cnv.height,{inversionAttempts:'attemptBoth'});
-      if(r && r.data) return r.data;
-      // Binarized retry: helps glare / dark / low contrast on old camera
-      var px=d.data;
-      for(var i=0;i<px.length;i+=4){ var g=px[i]*0.299+px[i+1]*0.587+px[i+2]*0.114; var c=g<128?0:255; px[i]=px[i+1]=px[i+2]=c; }
-      r=jsQRFn(px,cnv.width,cnv.height,{inversionAttempts:'attemptBoth'});
-      if(r && r.data) return r.data;
-    }catch(e){ window.__lastDecodeErr=String(e&&e.message?e.message:e); }
-  }
-  return null;
+      worker=new Worker(URL.createObjectURL(new Blob([runJsQR.toString()+';('+workerBody.toString()+')('+JSON.stringify(CDNS)+')'],{type:'text/javascript'})));
+      worker.onmessage=function(e){var d=e.data;if('ready' in d){d.ready?ok(d.ready):mainThread();return}if(d.err)lastErr=d.err;if(pending){pending(d.val);pending=null}};
+      worker.onerror=function(){if(pending){pending(null);pending=null}mainThread()};
+    }catch(e){mainThread()}
+  });
+  return qrReady;
 }
-// jsQR loader: v5 tried ONE CDN (jsdelivr) once, silently. On Edge 91 / Android 5 that
-// often fails (TLS / CDN block / timeout) and jsQRFn stayed null forever -> scan never decodes.
-// v6: try 3 CDNs in order, show status on screen, never stay silent.
-let jsQRStatus='not loaded';
-function setJsQRStatus(s){ jsQRStatus=s; var el=$('jsqrDbg'); if(el) el.textContent='jsQR: '+s; }
-async function loadJsQR(){
-  if(jsQRFn) { setJsQRStatus('ready'); return; }
-  if(jsQRLoading) return; jsQRLoading=true; setJsQRStatus('loading...');
-  var urls=[
-    'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js',
-    'https://unpkg.com/jsqr@1.4.0/dist/jsQR.js',
-    'https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.min.js'
-  ];
-  for(var i=0;i<urls.length;i++){
-    try{
-      await new Promise(function(res,rej){ var s=document.createElement('script'); s.src=urls[i]; s.onload=res; s.onerror=rej; document.head.appendChild(s); });
-      if(window.jsQR){ jsQRFn=window.jsQR; setJsQRStatus('ready ('+urls[i].split('/')[2]+')'); jsQRLoading=false; return; }
-    }catch(e){ /* try next CDN */ }
-  }
-  setJsQRStatus('FAILED - all 3 CDNs blocked. Check internet / try Photo.');
-  jsQRLoading=false;
-}
-// ===== YELLOW-BOX-ONLY DECODING =====
-// ONLY the pixels inside #scanBox are ever decoded.
-// Mapping: video uses object-fit:cover, so the displayed video is cropped.
-// We convert #scanBox (screen px) -> displayed-video px -> intrinsic video px.
-function getROI(){
-  const v=$('video'), box=$('scanBox');
-  if(!v || !v.videoWidth || !box) return null;
-  const vr=v.getBoundingClientRect(), br=box.getBoundingClientRect();
-  const VW=v.videoWidth, VH=v.videoHeight;
-  const scale=Math.max(vr.width/VW, vr.height/VH);
-  const dispW=VW*scale, dispH=VH*scale;
-  const offX=(vr.width-dispW)/2, offY=(vr.height-dispH)/2;
-  let x=(br.left - vr.left - offX)/scale;
-  let y=(br.top - vr.top - offY)/scale;
-  let w=br.width/scale, h=br.height/scale;
-  x=Math.max(0,x); y=Math.max(0,y);
-  w=Math.min(VW-x,w); h=Math.min(VH-y,h);
-  return {x:Math.floor(x), y:Math.floor(y), w:Math.floor(w), h:Math.floor(h)};
-}
-async function decodeFrame(){
-  const v=$('video'); if(!v || !v.videoWidth) return null;
-  const roi=getROI(); if(!roi || roi.w<40 || roi.h<40) return null;
-  window.__dbgAttempts=(window.__dbgAttempts||0)+1;
-  // v5 bug: ROI upscaled to 1100px only. On Android 5, jsQR at 1100px is slow + memory-heavy,
-  // and if that ONE scale fails, nothing else is tried. v6: try 700px, then 450px, then 1100px.
-  // 700px is the sweet spot for jsQR on old phones.
-  for(const out of [700, 450, 1100]){
-    scanCanvas.width=out; scanCanvas.height=Math.round(out*roi.h/roi.w);
-    scanCtx.fillStyle='#fff'; scanCtx.fillRect(0,0,scanCanvas.width,scanCanvas.height);
-    scanCtx.imageSmoothingEnabled=true; scanCtx.imageSmoothingQuality='high';
-    scanCtx.drawImage(v, roi.x, roi.y, roi.w, roi.h, 0, 0, scanCanvas.width, scanCanvas.height);
-    let r=await tryDecodeCanvas(scanCanvas); if(r) return r;
-  }
-  // Frame brightness check for debug (too dark = camera underexposed, not a decoder bug)
+var cnv=document.createElement('canvas'),ctx=cnv.getContext('2d',{willReadFrequently:true});
+async function decodeCanvas(bin){
+  if(detector){try{var c=await detector.detect(cnv);if(c&&c.length)return c[0].rawValue}catch(e){detector=null}}
+  if(qrState!==2)return null;
   try{
-    var d=scanCtx.getImageData(0,0,Math.min(100,scanCanvas.width),Math.min(100,scanCanvas.height));
-    var sum=0; for(var i=0;i<d.data.length;i+=4) sum+=d.data[i];
-    window.__dbgBright=Math.round(sum/(d.data.length/4));
-  }catch(e){}
-  return null;
+    var w=cnv.width,h=cnv.height,d=ctx.getImageData(0,0,w,h);
+    if(!worker)return runJsQR(d.data,w,h,bin);
+    return await new Promise(function(res){pending=res;worker.postMessage({buf:d.data.buffer,w:w,h:h,bin:bin},[d.data.buffer])});
+  }catch(e){lastErr=String(e.message||e);return null}
+}
+
+/* ---------- Yellow-box-only scanning ---------- */
+var roi=null,step=0,attempts=0,bright='?',lastDbg=0,scanTimer=0,busy=false,misses=0;
+var SIZES=[700,450,1100];
+function resetRoi(){roi=null}
+function getROI(){
+  var v=el.video;if(!v.videoWidth)return null;
+  var vr=v.getBoundingClientRect(),br=el.box.getBoundingClientRect(),VW=v.videoWidth,VH=v.videoHeight;
+  var k=Math.max(vr.width/VW,vr.height/VH);
+  var x=Math.max(0,(br.left-vr.left-(vr.width-VW*k)/2)/k),y=Math.max(0,(br.top-vr.top-(vr.height-VH*k)/2)/k);
+  return{x:x|0,y:y|0,w:Math.min(VW-x,br.width/k)|0,h:Math.min(VH-y,br.height/k)|0};
 }
 async function scanLoop(){
-  if(scanBusy){ rafId=requestAnimationFrame(()=>setTimeout(scanLoop,60)); return; }
-  scanBusy=true;
+  if(busy)return;busy=true;clearTimeout(scanTimer);
   try{
-    const val=await decodeFrame();
-    if(val){ scanMisses=0; flashOK(); onScan(val); }
-    else { scanMisses++; if(scanMisses===6) loadJsQR(); if(scanMisses===12) scanMisses=0; }
-  }catch(e){}
-  scanBusy=false;
-  if(Date.now()%1000<90){ try{ var sd=$('scanDbg'); if(sd) sd.textContent='scan: attempts '+(window.__dbgAttempts||0)+' · brightness '+(window.__dbgBright!==undefined?window.__dbgBright:'?')+' (0=black,255=white) · lastErr '+(window.__lastDecodeErr||'none')+' · video '+$('video').videoWidth+'x'+$('video').videoHeight; const roi=getROI(); const dbg=$('roiDbg'); if(dbg&&roi) dbg.textContent='ROI: '+roi.w+'×'+roi.h+' @ ('+roi.x+','+roi.y+') of '+$('video').videoWidth+'×'+$('video').videoHeight+' · outside ignored'; }catch(e){} }
-  rafId=requestAnimationFrame(()=>setTimeout(scanLoop,70));
+    if(!roi)roi=getROI();
+    if(roi&&roi.w>=40&&roi.h>=40&&!document.hidden){
+      // One pass per tick (3 sizes, then 3 black/white retries) keeps the screen responsive
+      var out=SIZES[step%3],bin=step>=3;step=(step+1)%6;attempts++;
+      cnv.width=out;cnv.height=Math.round(out*roi.h/roi.w);
+      ctx.drawImage(el.video,roi.x,roi.y,roi.w,roi.h,0,0,cnv.width,cnv.height);
+      var now=Date.now(),dbg=now-lastDbg>1000;
+      if(dbg){
+        lastDbg=now;
+        var p=ctx.getImageData(0,0,100,100).data,sum=0;for(var i=0;i<p.length;i+=4)sum+=p[i];bright=Math.round(sum/(p.length/4));
+        setText($('scanDbg'),'scan: attempts '+attempts+' · brightness '+bright+' (0=black,255=white) · lastErr '+lastErr+' · video '+el.video.videoWidth+'x'+el.video.videoHeight);
+        setText($('roiDbg'),'ROI: '+roi.w+'×'+roi.h+' @ ('+roi.x+','+roi.y+') of '+el.video.videoWidth+'×'+el.video.videoHeight+' · outside ignored');
+      }
+      var val=await decodeCanvas(bin);
+      if(val){misses=0;flashOK();onScan(val)}else if(++misses>=12){misses=0;loadJsQR()}
+    }
+  }catch(e){lastErr=String(e.message||e)}
+  busy=false;scanTimer=setTimeout(function(){requestAnimationFrame(scanLoop)},SCAN_GAP);
+}
+function flashOK(){el.box.classList.add('ok');setTimeout(function(){el.box.classList.remove('ok')},400)}
+
+/* ---------- Camera ---------- */
+var stream=null,curZoom=1,torchOn=false,closeup=false,wired=false;
+function track(){return stream&&stream.getVideoTracks()[0]}
+function caps(){var t=track();return(t&&t.getCapabilities&&t.getCapabilities())||{}}
+function constrain(o){var t=track();return t?t.applyConstraints({advanced:[o]}):Promise.resolve()}
+function applyZoom(z){
+  curZoom=z;setText($('zoomVal'),z.toFixed(1)+'×');
+  var sl=$('zoomSlider');if(document.activeElement!==sl)sl.value=z;
+  var c=caps().zoom;if(c)constrain({zoom:Math.min(c.max||4,Math.max(c.min||1,z))}).catch(function(){});
+}
+function applyTorch(on){
+  torchOn=on;$('torchBtn').classList.toggle('on',on);
+  constrain({torch:on}).catch(function(){if(on)setText(el.status,'Torch not supported on this phone')});
+}
+function tapFocus(x,y){
+  var o={focusMode:'single-shot'};if(caps().pointsOfInterest)o.pointsOfInterest=[{x:x,y:y}];
+  constrain(o).then(function(){setTimeout(function(){constrain({focusMode:'continuous'}).catch(function(){})},1200)}).catch(function(){});
+}
+async function testCantonese(){
+  await ensureVoices();renderVoices();
+  var c=voices.filter(function(v){return /cantonese|yue|粵|廣東|zh-hk/i.test((v.name||'')+' '+(v.lang||''))});
+  setText(el.status,'Testing '+(c.length?c.length+' Cantonese-like voice(s)':'0 Cantonese-like voices — trying zh-HK fallback'));
+  if(!c.length)c=voices.filter(function(v){return(v.lang||'').toLowerCase().indexOf('zh')===0});
+  if(!c.length)c=voices.slice(0,1);
+  for(var i=0;i<c.length;i++){
+    var v=c[i];setText(el.status,'Trying voice '+(i+1)+'/'+c.length+': '+v.name+' ['+v.lang+'] — listen...');
+    await new Promise(function(res){try{speechSynthesis.cancel();var u=new SpeechSynthesisUtterance('你好，我係廣東話');u.voice=v;u.lang=v.lang;u.onend=u.onerror=res;setTimeout(res,4000);speechSynthesis.speak(u)}catch(e){res()}});
+    await sleep(500);
+  }
+  setText(el.status,'Done. If NONE spoke Cantonese, Edge cannot see that voice — see steps below.');
+}
+function wire(){
+  if(wired)return;wired=true;
+  var v=el.video;
+  $('zoomSlider').addEventListener('input',function(e){applyZoom(parseFloat(e.target.value))});
+  $('zoom2Btn').onclick=function(){applyZoom(curZoom>=1.9?1:2)};
+  $('torchBtn').onclick=function(){applyTorch(!torchOn)};
+  $('closeupBtn').onclick=function(){closeup=!closeup;$('closeupBtn').classList.toggle('on',closeup);el.box.style.width=closeup?'46%':'72%';resetRoi();applyZoom(closeup?Math.max(curZoom,2):1)};
+  $('photoBtn').onclick=function(){$('fileInput').click()};
+  $('testYueBtn').onclick=testCantonese;
+  $('fileInput').onchange=async function(e){
+    var f=e.target.files[0];if(!f)return;
+    clearTimeout(scanTimer);while(busy)await sleep(50);busy=true;clearTimeout(scanTimer);
+    var val=null;
+    try{
+      await loadJsQR();
+      var bmp=await createImageBitmap(f),big=Math.max(bmp.width,bmp.height);
+      // Small copy first (fast), full size only if that fails
+      var tries=big>1100?[1100/big,1]:[1];
+      for(var i=0;i<tries.length&&!val;i++){
+        cnv.width=Math.round(bmp.width*tries[i]);cnv.height=Math.round(bmp.height*tries[i]);
+        ctx.drawImage(bmp,0,0,cnv.width,cnv.height);
+        val=await decodeCanvas(false)||(ctx.drawImage(bmp,0,0,cnv.width,cnv.height),await decodeCanvas(true));
+      }
+    }catch(x){lastErr=String(x.message||x)}
+    busy=false;e.target.value='';
+    if(val){flashOK();onScan(val)}else setText(el.status,'❌ 相片冇 QR / No QR in photo — try closer photo');
+    scanLoop();
+  };
+  v.addEventListener('click',function(e){var r=v.getBoundingClientRect();tapFocus((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height)});
+  v.addEventListener('dblclick',function(){applyZoom(curZoom>=1.9?1:2)});
+  v.addEventListener('resize',resetRoi);
+  window.addEventListener('resize',resetRoi);
+  document.addEventListener('fullscreenchange',resetRoi);
 }
 async function startCamera(){
   try{
-    try{ if('BarcodeDetector' in window) detector=new BarcodeDetector({formats:['qr_code']}); }catch(e){ detector=null; } loadJsQR();
-    // High-res + continuous focus/exposure — the single biggest win vs old 720p-ish default
-    stream=await (async function(){
-      var c={video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false};
-      if(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) return navigator.mediaDevices.getUserMedia(c);
-      var gum=navigator.webkitGetUserMedia||navigator.mozGetUserMedia||navigator.getUserMedia;
-      if(gum) return new Promise(function(res,rej){ gum.call(navigator,c,res,rej); });
-      throw new Error('getUserMedia not available');
-    })();
-    const v=$('video'); v.srcObject=stream; await v.play();
-    // Set zoom slider range from real capabilities
-    try{ const tr=stream.getVideoTracks()[0]; const caps=tr.getCapabilities&&tr.getCapabilities(); if(caps&&caps.zoom){ const sl=$('zoomSlider'); sl.min=caps.min||1; sl.max=Math.min(caps.max||4,4); } }catch(e){}
-    // Wire controls once
-    if(!$('zoomSlider').dataset.wired){
-      $('zoomSlider').dataset.wired='1';
-      $('zoomSlider').addEventListener('input',e=>applyZoom(parseFloat(e.target.value)));
-      $('zoom2Btn').onclick=()=>applyZoom(curZoom>=1.9?1:2);
-      $('torchBtn').onclick=()=>applyTorch(!torchOn);
-      $('closeupBtn').onclick=()=>{ closeupMode=!closeupMode; $('closeupBtn').classList.toggle('on',closeupMode); const box=$('scanBox'); if(box) box.style.width=closeupMode?'46%':'72%'; if(closeupMode) applyZoom(Math.max(curZoom,2)); else applyZoom(1); };
-      $('photoBtn').onclick=()=>$('fileInput').click();
-      if(!$('testYueBtn').dataset.wired){ $('testYueBtn').dataset.wired='1'; $('testYueBtn').onclick=async()=>{ await ensureVoices(); renderVoicesDbg(); var list=__voices||[]; var cands=list.filter(function(v){ var s=((v.name||'')+' '+(v.lang||'')).toLowerCase(); return s.indexOf('cantonese')>=0||s.indexOf('yue')>=0||s.indexOf('粵')>=0||s.indexOf('廣東')>=0||s.indexOf('zh-hk')>=0; }); $('status').textContent='Testing '+(cands.length?cands.length+' Cantonese-like voice(s)':'0 Cantonese-like voices — trying zh-HK fallback'); if(!cands.length) cands=list.filter(function(v){ return (v.lang||'').toLowerCase().indexOf('zh')===0; }); if(!cands.length) cands=list.slice(0,1); for(var i=0;i<cands.length;i++){ var v=cands[i]; $('status').textContent='Trying voice '+(i+1)+'/'+cands.length+': '+v.name+' ['+v.lang+'] — listen...'; await new Promise(function(res){ try{ speechSynthesis.cancel(); }catch(e){} var u=new SpeechSynthesisUtterance('你好，我係廣東話'); u.voice=v; u.lang=v.lang; u.onend=res; u.onerror=res; setTimeout(res,4000); try{ speechSynthesis.speak(u); }catch(e){ res(); } }); await new Promise(function(r){ setTimeout(r,500); }); } $('status').textContent='Done. If NONE spoke Cantonese, Edge cannot see that voice — see steps below.'; }; }
-      $('fileInput').onchange=async e=>{ const f=e.target.files[0]; if(!f) return; await loadJsQR(); const bmp=await createImageBitmap(f); scanCanvas.width=bmp.width; scanCanvas.height=bmp.height; scanCtx.drawImage(bmp,0,0); const val=await tryDecodeCanvas(scanCanvas); if(val){ flashOK(); onScan(val); } else $('status').textContent='❌ 相片冇 QR / No QR in photo — try closer photo'; };
-      v.addEventListener('click',e=>{ const r=v.getBoundingClientRect(); tapFocus((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height); });
-      let lastTap=0; v.addEventListener('dblclick',()=>{ applyZoom(curZoom>=1.9?1:2); });
-    }
-    scanLoop();
-  }catch(e){ setTimeout(startCamera,3000); }
+    if(!detector&&'BarcodeDetector' in window){try{detector=new BarcodeDetector({formats:['qr_code']})}catch(e){}}
+    loadJsQR();
+    var c={video:{facingMode:{ideal:'environment'},width:{ideal:CAM_W},height:{ideal:CAM_H}},audio:false};
+    if(stream)stream.getTracks().forEach(function(t){t.stop()});
+    if(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)stream=await navigator.mediaDevices.getUserMedia(c);
+    else{var gum=navigator.webkitGetUserMedia||navigator.getUserMedia;stream=await new Promise(function(res,rej){gum.call(navigator,c,res,rej)})}
+    el.video.srcObject=stream;await el.video.play();
+    var z=caps().zoom;if(z){$('zoomSlider').min=z.min||1;$('zoomSlider').max=Math.min(z.max||4,4)}
+    wire();resetRoi();scanLoop();
+  }catch(e){setTimeout(startCamera,3000)}
 }
 
-$('startBtn').addEventListener('click',async()=>{await unlockAudio(); try{ speechSynthesis.getVoices(); var _u=new SpeechSynthesisUtterance(' '); _u.volume=0; speechSynthesis.speak(_u); }catch(e){} await ensureVoices();await requestWakeLock();try{await document.documentElement.requestFullscreen()}catch{}localStorage.setItem('handsFreeStarted','1');$('start').style.display='none';$('app').style.display='block';if(location.search.includes('q=')||location.search.includes('c=')){queue.push(location.href);processQueue()}await startCamera();try{if(false && 'serviceWorker' in navigator){const sw=`const C='tts-v1';self.addEventListener('fetch',e=>{e.respondWith(caches.match(e.request).then(h=>h||fetch(e.request).then(r=>{const c=r.clone();caches.open(C).then(x=>x.put(e.request,c));return r}))})`;const blob=new Blob([sw],{type:'text/javascript'});await navigator.serviceWorker.register(URL.createObjectURL(blob));await navigator.storage.persist()}}catch{}});
-// If page was opened with ?m=scan, show START immediately (still 1 tap needed by browser)
-
-// ===== V3: VIBRATE + INTERRUPT + STOP/REPEAT TOGGLE =====
-let scanState = {}; // key -> {count, lastScan}
-let currentGeneration = 0;
-let currentKeyV3 = '';
-let isStoppedByScan = false;
-function vibrateOnScan(){ try{ if(navigator.vibrate) navigator.vibrate([120]); }catch{} } // quick strong: 120ms
-function stopCurrentSpeaking(){ currentGeneration++; isStoppedByScan=true; try{ speechSynthesis.cancel(); }catch{} try{ if(window.__audio) { window.__audio.pause(); window.__audio.currentTime=0; } }catch{} }
-async function playContainerV3(qrText, gen){
-  const c = parseQR(qrText);
-  const key = hash(qrText);
-  const {speed} = speedFor(key, c.baseSpeed);
-  $('meta').textContent = `Speed ${speed.toFixed(2)}x`;
-  // play ONCE (r from QR, default 1). After first speak, STOP. No auto-repeat.
-  for(let r=0;r<c.repeat;r++){
-    for(const seg of c.segments){
-      if(gen!==currentGeneration) return; // interrupted by new scan
-      if(seg.type==='pause') await sleep(seg.ms);
-      else { if(gen!==currentGeneration) return; await speakOne(seg.text, seg.lang, speed); }
-      if(gen!==currentGeneration) return;
-    }
-    if(r<c.repeat-1) await sleep(800);
-  }
-}
-async function handleScanV3(qrText){
-  const now=Date.now(), key=hash(qrText);
-  // debounce: same QR held in camera
-  if(key===lastKey && now-lastTime<1800) return;
-  lastKey=key; lastTime=now;
-  const preview = previewOf(qrText);
-  // 1. VIBRATE immediately on recognition - quick strong
-  vibrateOnScan();
-  // 2. Track scan count per QR
-  if(!scanState[key]) scanState[key]={count:0};
-  scanState[key].count++;
-  const count = scanState[key].count;
-  // 3. SAME QR toggle: 1st=speak, 2nd=STOP, 3rd=speak again, 4th=STOP, 5th=speak...
-  if(key===currentKeyV3 && isSpeaking){
-    // 2nd / 4th / 6th scan of SAME QR while speaking = STOP
-    if(count % 2 === 0){
-      stopCurrentSpeaking();
-      isSpeaking=false; currentKeyV3='';
-      $('status').textContent='■ STOPPED · 再掃一次重播 / Scan again to repeat';
-      $('word').textContent=preview;
-      return;
-    }
-    // odd but already speaking same (should not happen) - restart
-  }
-  // 4. DIFFERENT QR, or SAME QR after stopped / after finished = INTERRUPT + SPEAK NEW
-  stopCurrentSpeaking();
-  // small gap so old audio fully stops before new starts
-  await sleep(120);
-  isSpeaking=true; isStoppedByScan=false; currentKeyV3=key;
-  const gen=++currentGeneration;
-  $('status').textContent='● SPEAKING... '+preview;
-  $('word').textContent=preview;
-  await playContainerV3(qrText, gen);
-  // 5. After first speak, STOP - do not auto-repeat, do not auto-play queue
-  isSpeaking=false; currentKeyV3='';
-  if(gen===currentGeneration){
-    $('status').textContent='● DONE · 掃下一個 / Scan next QR';
-  }
-}
-// Override onScan to use V3
-onScan = handleScanV3;
-
-</script><script>(function(){var loc=location.href.replace(/#.*$/,"");var ATTR_NAMES=["data-product-id","data-productid","data-product_id","product-id","productid","product_id","data-source-entity-id","source-entity-id","source_entity_id","data-product","data-metadata","data-meta"];var DATASET_KEYS=["productId","productid","product_id","sourceEntityId","sourceentityid","source_entity_id","product","metadata","meta"];function readProductId(value){if(typeof value!=="string"||value.length===0)return null;if(/^[0-9]{6,}$/.test(value))return value;var match=value.match(/(?:product(?:_|-)?id|source(?:_|-)?entity(?:_|-)?id)["'=:\s]+([0-9]{6,})/i);return match?match[1]:null}function extractProductId(start){for(var node=start;node&&node!==document.body;node=node.parentElement){for(var i=0;i<ATTR_NAMES.length;i++){var attrValue=node.getAttribute&&node.getAttribute(ATTR_NAMES[i]);var attrProductId=readProductId(attrValue);if(attrProductId)return attrProductId}var dataset=node.dataset||null;if(dataset){for(var j=0;j<DATASET_KEYS.length;j++){var dataValue=dataset[DATASET_KEYS[j]];var dataProductId=readProductId(dataValue);if(dataProductId)return dataProductId}}}return null}function isInlineMediaSlotElement(node){return !!(node&&node.getAttribute&&node.getAttribute("data-clippy-inline-media-slot")!==null)}function findInlineMediaSlot(start){for(var node=start;node&&node!==document.body;node=node.parentElement){if(isInlineMediaSlotElement(node))return node}return null}function readInlineMediaUrl(node){if(!node)return null;return node.getAttribute&&((node.getAttribute("data-clippy-inline-media-url")||node.getAttribute("data-url")||node.getAttribute("data_url")))||node.href||null}function stripHash(url){return String(url).replace(/#.*$/,"")}function urlsMatch(a,b){if(!a||!b)return false;try{return stripHash(new URL(a,loc).href)===stripHash(new URL(b,loc).href)}catch(_){return stripHash(a)===stripHash(b)}}function isFirstPartyReelUrl(value){try{var url=new URL(value,loc);if(url.protocol!=="https:")return false;var host=url.hostname.toLowerCase();var supported=host==="instagram.com"||host.endsWith(".instagram.com")||host==="facebook.com"||host.endsWith(".facebook.com");return supported&&/\/reels?\//i.test(url.pathname)}catch(_){return false}}function isInlineMediaUrlClick(node,href){var slot=findInlineMediaSlot(node);if(!slot)return false;var slotUrl=readInlineMediaUrl(slot);if(slotUrl)return urlsMatch(href,slotUrl);return isFirstPartyReelUrl(href)}function findDataHref(start){for(var node=start;node&&node!==document.body;node=node.parentElement){if(node.getAttribute){var href=node.getAttribute("data-href")||node.getAttribute("data-url");if(href)return{href:href,node:node}}}return null}var nativeOpen=window.open;window.open=function(url){if(parent!==window&&typeof url==="string"&&/^https?:\/\//.test(url)){if(navigator.userActivation&&navigator.userActivation.isActive)parent.postMessage({type:"ecto:usercontent-link-click",href:url},"*");return null}return nativeOpen?nativeOpen.apply(window,arguments):null};document.addEventListener("click",function(e){var target=e.target instanceof Element?e.target:null;if(!target)return;if(parent===window)return;var a=target.closest?target.closest("a[href]"):null;if(a&&a.href&&/^https?:\/\//.test(a.href)&&a.href.replace(/#.*$/,"")!==loc){if(isInlineMediaUrlClick(a,a.href))return;var productId=extractProductId(target)||extractProductId(a);if(productId){e.preventDefault();parent.postMessage({type:"ecto-artifact-link-click",productId:productId},"*");return}e.preventDefault();parent.postMessage({type:"ecto:usercontent-link-click",href:a.href},"*");return}var dataHref=findDataHref(target);if(dataHref&&/^https?:\/\//.test(dataHref.href)&&dataHref.href.replace(/#.*$/,"")!==loc){if(isInlineMediaUrlClick(dataHref.node,dataHref.href))return;e.preventDefault();parent.postMessage({type:"ecto:usercontent-link-click",href:dataHref.href},"*")}},true)})();</script><script>(function(){var FOCUS_TYPE="ecto:artifact-focus-request";var CLOSE_TYPE="ecto:artifact-close-request";function focusArtifactDocument(){var body=document.body;if(!body)return;try{window.focus();}catch(e){}if(!body.hasAttribute("tabindex"))body.setAttribute("tabindex","-1");try{body.focus({preventScroll:true});}catch(e){try{body.focus();}catch(e2){}}}window.addEventListener("message",function(event){if(event.source!==window.parent)return;var data=event.data;if(!data||typeof data!=="object"||data.type!==FOCUS_TYPE)return;if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",focusArtifactDocument,{once:true});return;}focusArtifactDocument();});window.addEventListener("keydown",function(event){if(event.key!=="Escape")return;window.setTimeout(function(){if(event.defaultPrevented)return;window.parent.postMessage({type:CLOSE_TYPE},"*");},0);});})();</script></body></html>
+/* ---------- Start ---------- */
+async function requestWakeLock(){try{await navigator.wakeLock.request('screen')}catch(e){}}
+document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')requestWakeLock()});
+$('startBtn').addEventListener('click',async function(){
+  $('startBtn').disabled=true;
+  try{var A=window.AudioContext||window.webkitAudioContext,a=new A();await a.resume();a.close()}catch(e){}
+  try{var u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u)}catch(e){}
+  await ensureVoices();await requestWakeLock();
+  try{await document.documentElement.requestFullscreen()}catch(e){}
+  try{localStorage.setItem('handsFreeStarted','1')}catch(e){}
+  $('start').style.display='none';$('app').style.display='block';
+  if(/[?&][qc]=/.test(location.search))onScan(location.href);
+  startCamera();
+});
+</script></body></html>
