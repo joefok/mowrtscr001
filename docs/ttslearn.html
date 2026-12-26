@@ -21,7 +21,7 @@
   font-family: "Optimistic Mono", ui-monospace, monospace;
 }
 </style><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>QR Speak Trainer - Android 5 / Edge 91</title><style>
+<title>QR Speak Trainer - Android 5 / Edge 91 - Wide TTS</title><style>
 *{box-sizing:border-box}body{margin:0;background:#000;color:#fff;font-family:system-ui,-apple-system,"PingFang HK","Microsoft JhengHei",sans-serif;text-align:center}
 #start{padding:28px 18px}#start h1{font-size:32px;margin:10px 0}#start p{color:#ccc;font-size:18px;line-height:1.6}
 button{font-size:26px;padding:20px 28px;border:0;border-radius:16px;background:#ffd600;color:#000;font-weight:800;width:100%;max-width:420px}
@@ -54,7 +54,7 @@ button{font-size:26px;padding:20px 28px;border:0;border-radius:16px;background:#
 <div id="app"><div id="viewWrap"><video id="video" playsinline muted></video><div id="overlay"><div id="scanBox"><div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div><div id="scanLine"></div></div></div></div>
 <div id="scanControls"><button id="torchBtn" type="button">🔦 燈 Torch</button><button id="closeupBtn" type="button">🔍 近拍 Close-up</button><button id="zoom2Btn" type="button">2×</button><button id="photoBtn" type="button">🖼 相簿 Photo</button><input type="file" id="fileInput" accept="image/*"></div>
 <div id="zoomRow"><span>－</span><input type="range" id="zoomSlider" min="1" max="4" step="0.1" value="1"><span>＋</span><span id="zoomVal">1.0×</span></div>
-<div id="roiDbg" style="font-size:11px;color:#666;padding:0 8px"></div><div id="tapHint">點 QR 位置對焦 · Tap QR to focus &nbsp;|&nbsp; 雙擊放大 · Double-tap = 2× close-up &nbsp;|&nbsp; 只掃黃框入面 · ONLY inside yellow box — 黃框外面嘅 QR 會被忽略 · QRs outside are ignored</div><div id="word">準備好<br>Ready</div><div id="py"></div><div id="status">● LISTENING... 指向下一個 QR</div><div id="meta">Speed 1.0x · Scan 1/4</div><div id="hint">唔好用手機相機 App，要用呢個畫面掃碼<br>Do NOT use phone camera app. Use THIS camera view.<br>太遠掃唔到 → 撳 🔍 近拍 / 2×，或行近啲 · Too far? Tap Close-up / 2× or move closer.<br>太暗 → 撳 🔦 燈 · Too dark? Tap Torch.</div></div>
+<div id="roiDbg" style="font-size:11px;color:#666;padding:0 8px"></div><div id="tapHint">點 QR 位置對焦 · Tap QR to focus &nbsp;|&nbsp; 雙擊放大 · Double-tap = 2× close-up &nbsp;|&nbsp; 只掃黃框入面 · ONLY inside yellow box — 黃框外面嘅 QR 會被忽略 · QRs outside are ignored</div><div id="word">準備好<br>Ready</div><div id="py"></div><div id="status">● LISTENING... 指向下一個 QR</div><div id="meta">Speed 1.0x · Scan 1/4</div><div id="hint">唔好用手機相機 App，要用呢個畫面掃碼<br>Do NOT use phone camera app. Use THIS camera view.<br>太遠掃唔到 → 撳 🔍 近拍 / 2×，或行近啲 · Too far? Tap Close-up / 2× or move closer.<br>太暗 → 撳 🔦 燈 · Too dark? Tap Torch.<br>冇聲 → 睇上面 Voices 數目，0 = 呢部機冇 TTS 語音，要用 Audio TTS (需上網) · No sound? Check Voices count above.</div></div>
 <canvas id="canvas"></canvas>
 <script>
 // ANDROID 5 + EDGE 91 BUILD: classic script only, no module, no top-level import, no WASM voices.
@@ -78,18 +78,129 @@ async function unlockAudio(){try{const C=window.AudioContext||window.webkitAudio
 async function requestWakeLock(){try{wakeLock=await navigator.wakeLock.request('screen')}catch{}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')requestWakeLock()});
 async function loadVoice(lang){ return null; }
+// ===== WIDE-COMPAT TTS (Android 5 + Edge 91) =====
+// Why old speakOne was silent on Edge 91 / Android 5:
+//  1. getVoices() returns [] at first, and onvoiceschanged often never fires on old Edge.
+//  2. Setting only u.lang='yue-Hant-HK' with NO voice -> Edge has no such voice -> silently does nothing, no onerror.
+//  3. speechSynthesis.cancel() on old Chromium can wedge the engine: next speak() never starts.
+//  4. No fallback at all: if synthesis fails, nothing speaks.
+// Fix: pick a REAL voice object, try a lang-fallback chain, detect silent failure by timeout,
+//      then fall back to <audio> Google TTS (plain <audio> tag, works on very old browsers).
+let __voices=null, __voicesReady=false;
+function ensureVoices(){
+  return new Promise(function(res){
+    try{
+      var v=speechSynthesis.getVoices();
+      if(v && v.length){ __voices=v; __voicesReady=true; return res(v); }
+    }catch(e){}
+    var done=false;
+    function finish(){ if(done) return; done=true; try{ __voices=speechSynthesis.getVoices()||[]; }catch(e){ __voices=[]; } __voicesReady=true; res(__voices); }
+    try{ speechSynthesis.onvoiceschanged=finish; }catch(e){}
+    setTimeout(finish, 1500); // never wait forever on old Edge
+  });
+}
+function pickVoice(lang){
+  var list=__voices||[];
+  // Candidate lang tags, best -> worst. yue often missing on Android 5, so zh-HK/zh-TW/zh-CN can still read Cantonese chars.
+  var cands = lang==='yue' ? ['yue-Hant-HK','yue-HK','yue','zh-HK','zh-TW','zh-CN','zh','en-HK','en-US','en']
+    : lang==='zh' ? ['zh-CN','zh-TW','zh-HK','zh','yue-Hant-HK','en-US','en']
+    : ['en-US','en-GB','en','zh-CN','zh'];
+  for(var i=0;i<cands.length;i++){
+    var want=cands[i].toLowerCase();
+    for(var j=0;j<list.length;j++){
+      var lv=(list[j].lang||'').toLowerCase();
+      if(lv===want) return list[j];
+    }
+  }
+  for(var j=0;j<list.length;j++){ var lv=(list[j].lang||'').toLowerCase(); if(lv.indexOf(cands[0].split('-')[0])===0) return list[j]; }
+  return list.length ? list[0] : null;
+}
+function speakViaSynthesis(text, lang, speed){
+  return new Promise(function(resolve){
+    var settled=false;
+    function done(ok){ if(settled) return; settled=true; resolve(ok); }
+    try{
+      // Un-wedge old engine: cancel + resume, small delay before speak
+      try{ speechSynthesis.cancel(); }catch(e){}
+      try{ if(speechSynthesis.paused) speechSynthesis.resume(); }catch(e){}
+      var u=new SpeechSynthesisUtterance(text);
+      var voice=pickVoice(lang);
+      if(voice){ u.voice=voice; u.lang=voice.lang; } // set REAL voice, not just lang tag
+      else { u.lang = lang==='yue'?'zh-HK':lang==='zh'?'zh-CN':'en-US'; }
+      u.rate=Math.min(1.2,Math.max(0.4,speed));
+      u.volume=1; u.pitch=1;
+      u.onend=function(){ done(true); };
+      u.onerror=function(){ done(false); };
+      // Silent-failure detector: if no onend in (len-based) time, treat as failed -> audio fallback
+      var wait=Math.min(12000, Math.max(3000, text.length*350/speed + 2000));
+      setTimeout(function(){ if(!settled){ try{ speechSynthesis.cancel(); }catch(e){} done(false); } }, wait);
+      setTimeout(function(){ try{ speechSynthesis.speak(u); }catch(e){ done(false); } }, 120);
+    }catch(e){ done(false); }
+  });
+}
+function ttsLangCode(lang){ return lang==='yue'?'yue':lang==='zh'?'zh-CN':'en'; }
+function splitForAudio(text){
+  // Google TTS ~200 chars per request. Split on punctuation / length.
+  var parts=[], cur='';
+  // No lookbehind regex here: it is a SyntaxError on very old browsers and would kill the whole file.
+  var chunks=[];
+  var buf='';
+  for(var i=0;i<text.length;i++){ buf+=text[i]; if('。！？；，、,.!?;'.indexOf(text[i])>=0){ chunks.push(buf); buf=''; } }
+  if(buf) chunks.push(buf);
+  if(!chunks.length) chunks=[text];
+  chunks.forEach(function(ch){
+    if((cur+ch).length>120 && cur){ parts.push(cur); cur=ch; } else cur+=ch;
+  });
+  if(cur) parts.push(cur);
+  return parts.filter(Boolean);
+}
+function speakViaAudio(text, lang, speed){
+  // Fallback 2: <audio> + Google Translate TTS. No Web Speech, no WASM, no CORS issue for <audio>.
+  // Works on Edge 91 / Android 5 where speechSynthesis is broken. Needs internet (same as voices download).
+  return new Promise(function(resolve){
+    var parts=splitForAudio(text);
+    var idx=0, ok=false;
+    function playNext(){
+      if(idx>=parts.length){ resolve(ok); return; }
+      var q=encodeURIComponent(parts[idx]);
+      var url='https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&q='+q+'&tl='+ttsLangCode(lang);
+      var a=new Audio();
+      a.src=url;
+      a.playbackRate=Math.min(1.2,Math.max(0.5,speed));
+      a.onended=function(){ ok=true; idx++; playNext(); };
+      a.onerror=function(){ idx++; playNext(); }; // skip bad chunk, try next
+      var p=null;
+      try{ p=a.play(); }catch(e){ idx++; playNext(); return; }
+      if(p && p.catch) p.catch(function(){ idx++; playNext(); });
+      setTimeout(function(){ if(!a.ended && !a.paused){ /* still playing */ } }, 0);
+    }
+    playNext();
+    setTimeout(function(){ resolve(ok); }, Math.min(20000, parts.length*6000+3000));
+  });
+}
 async function speakOne(text,lang,speed){
   $('word').textContent=text;
   $('py').textContent=lang==='yue'?'Cantonese':lang==='zh'?'Putonghua':'English';
-  return new Promise(function(res){
-    try{ speechSynthesis.cancel(); }catch(e){}
-    var u=new SpeechSynthesisUtterance(text);
-    u.lang=lang==='yue'?'yue-Hant-HK':lang==='zh'?'zh-CN':'en-US';
-    u.rate=Math.min(1.2,Math.max(0.4,speed));
-    u.onend=res; u.onerror=res;
-    setTimeout(res, 8000);
-    try{ speechSynthesis.speak(u); }catch(e){ res(); }
-  });
+  await ensureVoices();
+  var vcount=(__voices||[]).length;
+  $('meta').textContent='Voices: '+vcount+' · Trying TTS...';
+  // Try 1: system speechSynthesis with REAL voice object
+  var ok=false;
+  try{ ok=await speakViaSynthesis(text,lang,speed); }catch(e){ ok=false; }
+  if(ok){ $('meta').textContent='Voices: '+vcount+' · 🔊 System TTS'; return; }
+  // Try 2: audio TTS (Google) — the one that saves Android 5 Edge 91
+  $('meta').textContent='Voices: '+vcount+' · System TTS failed → trying Audio TTS...';
+  $('status').textContent='● System TTS silent, trying Audio TTS...';
+  try{ ok=await speakViaAudio(text,lang,speed); }catch(e){ ok=false; }
+  if(ok){ $('meta').textContent='Voices: '+vcount+' · 🔊 Audio TTS'; return; }
+  // Try 3: last resort — synthesis again with default voice, no lang tag at all (some old Edge only speaks with default)
+  try{
+    var u2=new SpeechSynthesisUtterance(text); u2.rate=speed;
+    speechSynthesis.speak(u2);
+    $('meta').textContent='Voices: '+vcount+' · ⚠️ TTS fallback (default voice)';
+  }catch(e){}
+  // Show text big on screen even if audio still fails, so student can still read
+  $('status').textContent='⚠️ 讀唔出聲 / No TTS voice on this phone — 請看大字 + 檢查 TTS 語音';
 }
 async function playContainer(qrText){window.__skipCurrent=false;const c=parseQR(qrText);const key=hash(qrText);const {speed,count}=speedFor(key,c.baseSpeed);$('meta').textContent=`Speed ${speed.toFixed(2)}x · Scan ${((count-1)%4)+1}/4 · ${count===4?'Reset → 1.0x':''}`;for(let r=0;r<c.repeat;r++){for(const seg of c.segments){if(window.__skipCurrent){window.__skipCurrent=false;return;}if(seg.type==='pause')await sleep(seg.ms);else await speakOne(seg.text,seg.lang,speed)}if(r<c.repeat-1)await sleep(800)}}
 async function processQueue(){if(isSpeaking)return;isSpeaking=true;while(queue.length){const item=queue.shift();currentKey=item.key;currentLabel=item.preview;$('status').textContent='● SPEAKING... '+currentLabel;await playContainer(item.qrText);currentKey='';$('status').textContent=queue.length?('● NEXT: '+queue[0].preview+' · LISTENING...'):'● LISTENING... 指向下一個 QR';await sleep(500)}isSpeaking=false}
@@ -243,7 +354,7 @@ async function startCamera(){
   }catch(e){ setTimeout(startCamera,3000); }
 }
 
-$('startBtn').addEventListener('click',async()=>{await unlockAudio();await requestWakeLock();try{await document.documentElement.requestFullscreen()}catch{}localStorage.setItem('handsFreeStarted','1');$('start').style.display='none';$('app').style.display='block';if(location.search.includes('q=')||location.search.includes('c=')){queue.push(location.href);processQueue()}await startCamera();try{if(false && 'serviceWorker' in navigator){const sw=`const C='tts-v1';self.addEventListener('fetch',e=>{e.respondWith(caches.match(e.request).then(h=>h||fetch(e.request).then(r=>{const c=r.clone();caches.open(C).then(x=>x.put(e.request,c));return r}))})`;const blob=new Blob([sw],{type:'text/javascript'});await navigator.serviceWorker.register(URL.createObjectURL(blob));await navigator.storage.persist()}}catch{}});
+$('startBtn').addEventListener('click',async()=>{await unlockAudio(); try{ speechSynthesis.getVoices(); var _u=new SpeechSynthesisUtterance(' '); _u.volume=0; speechSynthesis.speak(_u); }catch(e){} await ensureVoices();await requestWakeLock();try{await document.documentElement.requestFullscreen()}catch{}localStorage.setItem('handsFreeStarted','1');$('start').style.display='none';$('app').style.display='block';if(location.search.includes('q=')||location.search.includes('c=')){queue.push(location.href);processQueue()}await startCamera();try{if(false && 'serviceWorker' in navigator){const sw=`const C='tts-v1';self.addEventListener('fetch',e=>{e.respondWith(caches.match(e.request).then(h=>h||fetch(e.request).then(r=>{const c=r.clone();caches.open(C).then(x=>x.put(e.request,c));return r}))})`;const blob=new Blob([sw],{type:'text/javascript'});await navigator.serviceWorker.register(URL.createObjectURL(blob));await navigator.storage.persist()}}catch{}});
 // If page was opened with ?m=scan, show START immediately (still 1 tap needed by browser)
 
 // ===== V3: VIBRATE + INTERRUPT + STOP/REPEAT TOGGLE =====
