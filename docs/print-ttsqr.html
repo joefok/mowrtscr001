@@ -64,9 +64,11 @@ button:disabled{opacity:.4}.sec{background:#ffd600;color:#000}
 <label>Bridge IP (persisted)</label><input id="ip" value="192.168.1.100">
 <div class="slider-row"><button id="healthBtn">Connect / Health</button><button id="configBtn">Load Config</button></div>
 <div id="healthLine" class="small">Not connected</div>
-<label>ReceiptId (防重印, 自動生成, 可改)</label><input id="receiptId">
+<label>ReceiptId (防重印 — 每次打印必須用新 ID, 否則只回 dedup 不會重印)</label><div style="display:flex;gap:8px"><input id="receiptId" style="flex:1"><button id="newIdBtn" style="width:130px;margin:0">🔄 New ID</button></div><div id="byteInfo" class="small"></div>
 <label>Auth Token (optional)</label><input id="token" placeholder="留空 = 無 token">
 <div class="slider-row"><button class="sec" id="printQrBtn">🖨 Print QR (POST /print/qr)</button><button id="printTextBtn">🖨 Print Text (q 內容)</button></div>
+<div class="slider-row"><button id="testTextBtn">🧪 Test: Print Text HELLO</button><button id="testQrBtn">🧪 Test: Print QR HELLO</button><button id="testEchoBtn">🧪 Test: POST /echo</button></div>
+<div class="small">先跑這 3 個測試, 睇 Log 話你知邊一層壞: Text 唔得 = 打印機/藍牙壞 · QR HELLO 唔得 = /print/qr 壞 · 兩個都得但 TTS QR 唔得 = URL 太長 / 含特殊字元</div>
 <div class="bar"><i id="progBar"></i></div><div id="jobStatus" class="small">No job yet</div>
 <div class="small">DONE = bytes 已寫入打印機, 唔代表已出紙 · 429=queue full · 413=too large · 401=token 錯</div>
 </div>
@@ -124,6 +126,7 @@ function update(){
     ctx.fillStyle='#fff'; ctx.fillRect(0,0,size,size); ctx.fillStyle='#000';
     for(let r=0;r<n;r++) for(let c=0;c<n;c++) if(qr.isDark(r,c)) ctx.fillRect(c*cell,r*cell,cell,cell);
   }catch(e){ log('QR gen error: '+e.message); }
+  const _u=buildURL(); const _b=new TextEncoder().encode(_u.url).length; const _bi=document.getElementById('byteInfo'); if(_bi) _bi.innerHTML=`URL: <b>${_b} bytes</b> ${ _b>300 ? '❌ &gt;300 — /print/qr 會 400, 將自動改用 /print/image' : '✅ &lt;300 — /print/qr 可用'}`;
   // receiptId auto
   if(!$('receiptId').dataset.touched) $('receiptId').value='TTSQR-'+Date.now().toString().slice(-6);
 }
@@ -156,13 +159,29 @@ async function poll(jobId){
     if(s.status==='DONE') return s; if(s.status==='FAILED') throw new Error(s.error||'Print failed');
   } throw new Error('Print timeout 180s');
 }
-async function doPrint(type,payload){
+async function doPrint(type,payload,forceNewId=true){
+  // FIX: every print gets a FRESH receiptId unless user explicitly reuses it for retry
+  if(forceNewId){ $('receiptId').value='TTSQR-'+Date.now()+'-'+Math.floor(Math.random()*1000); }
   const rid=$('receiptId').value.trim()||('TTSQR-'+Date.now());
   // client validation per spec
   if(type==='qr' && new TextEncoder().encode(payload.data).length>300) return log('QR >300 bytes, blocked client-side');
   $('printQrBtn').disabled=$('printTextBtn').disabled=true;
   try{ const jobId=await submit(type,{...payload,receiptId:rid},rid); log('Job '+jobId+' polling...'); await poll(jobId); log('DONE — bytes written to printer'); }
-  catch(e){ log('FAILED / Error: '+e.message+' — retry will reuse same receiptId, no double print'); }
+  catch(e){
+    log('FAILED / Error: '+e.message);
+    if(type==='qr' && String(e.message).includes('400')){
+      log('QR 400 → fallback: printing QR as IMAGE via /print/image (no 300-byte limit)');
+      try{
+        const b64=$('qrCanvas').toDataURL('image/png').split(',')[1];
+        // image retry must use SAME receiptId to keep dedup semantics, so call submit directly
+        const rid=$('receiptId').value.trim();
+        const jobId=await submit('image',{data:b64,receiptId:rid},rid);
+        log('Image job '+jobId+' polling...'); await poll(jobId); log('DONE (image fallback) — bytes written');
+        return;
+      }catch(e2){ log('Image fallback also failed: '+e2.message); }
+    }
+    log('Retry will reuse same receiptId, no double print — click New ID for a fresh print');
+  }
   finally{ $('printQrBtn').disabled=$('printTextBtn').disabled=false; }
 }
 $('healthBtn').onclick=health; $('configBtn').onclick=loadConfig; $('clearLog').onclick=()=>$('log').textContent='';
@@ -170,6 +189,10 @@ $('ip').addEventListener('change',()=>{ localStorage.setItem('printbridge_ip',$(
 $('token').addEventListener('change',()=>{ localStorage.setItem('printbridge_token',$('token').value.trim()); });
 $('printQrBtn').onclick=()=>doPrint('qr',{data:buildURL().url});
 $('printTextBtn').onclick=()=>doPrint('text',{data:`TTS QR\nSpeed ${$('speed').value}\n${buildQ().replaceAll('|','\n')}\n${buildURL().url}`});
+$('newIdBtn').onclick=()=>{ $('receiptId').value='TTSQR-'+Date.now()+'-'+Math.floor(Math.random()*1000); log('New receiptId: '+$('receiptId').value); };
+$('testTextBtn').onclick=()=>doPrint('text',{data:'HELLO TEST 123'});
+$('testQrBtn').onclick=()=>doPrint('qr',{data:'HELLO'});
+$('testEchoBtn').onclick=async()=>{ try{ const r=await fetch(base()+'/echo',{method:'POST',headers:headers(),body:JSON.stringify({test:'蘋果 HELLO'})}); log('POST /echo '+r.status+' '+(await r.text()).slice(0,300)); }catch(e){ log('Echo fail: '+e.message); } };
 // init
 $('ip').value=localStorage.getItem('printbridge_ip')||'192.168.1.100';
 $('token').value=localStorage.getItem('printbridge_token')||'';
