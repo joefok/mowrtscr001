@@ -1,98 +1,228 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-HK">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PrintBridge — Template Studio</title>
+<title>PrintBridge v7 真機驗收測試</title>
 <style>
-:root{font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#202124;background:#f4f6f8}*{box-sizing:border-box}body{max-width:1180px;margin:24px auto;padding:0 16px}h1{font-size:1.45rem;margin:0}h2{font-size:1.05rem;margin:0 0 12px}.muted,.hint{color:#626a73;font-size:.86rem}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}.grid{display:grid;grid-template-columns:minmax(300px,1fr) minmax(300px,.9fr);gap:16px;align-items:start}.card{background:#fff;border:1px solid #e1e5e9;border-radius:10px;padding:16px;margin-bottom:14px;box-shadow:0 1px 3px #0000000b}label{display:block;font-size:.88rem;font-weight:650;margin:12px 0 5px}input,select,textarea{font:inherit;width:100%;padding:9px 10px;border:1px solid #c9ced6;border-radius:6px;background:#fff}textarea{min-height:175px;font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;resize:vertical}.smalltext{min-height:95px}.row{display:flex;gap:8px;align-items:center}.row>*{flex:1;min-width:0}.row .fixed{flex:0 0 auto}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}button,.filebutton{border:0;border-radius:6px;padding:9px 13px;background:#1769d2;color:#fff;font:600 .9rem system-ui;cursor:pointer}button.secondary{background:#e8eaed;color:#202124}button.danger{background:#b3261e}button:disabled{opacity:.55;cursor:wait}.check{display:flex;align-items:center;gap:8px;font-weight:500}.check input{width:auto}.split{display:grid;grid-template-columns:1fr 1fr;gap:10px}.previewWrap{background:#e9edf1;border-radius:8px;padding:12px;overflow:auto}.paper{display:block;width:384px;max-width:100%;height:520px;border:1px solid #c9ced6;background:#fff;margin:auto}.status{display:none;margin-top:12px;padding:10px;border-radius:6px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.9rem}.status.ok,.status.err,.status.run{display:block}.status.ok{background:#e6f4ea;color:#137333}.status.err{background:#fce8e6;color:#b3261e}.status.run{background:#e8f0fe;color:#174ea6}.warning{background:#fff4d6;border:1px solid #f0d78a;padding:10px;border-radius:6px;font-size:.86rem}.tag{font-size:.78rem;background:#eef2f6;border-radius:20px;padding:4px 9px}.hide{display:none!important}@media(max-width:800px){.grid{grid-template-columns:1fr}.top{align-items:flex-start;flex-direction:column}.paper{width:100%}}
+  body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;margin:16px auto;max-width:760px;padding:0 14px;line-height:1.55;color:#1c1c1e}
+  h1{font-size:22px} h2{font-size:17px;margin-top:26px}
+  .warn{background:#fff4e0;border:1px solid #e0a800;border-radius:8px;padding:10px 12px}
+  label{display:block;margin:8px 0 2px;font-size:14px}
+  input{width:100%;box-sizing:border-box;padding:9px;font-size:16px;border:1px solid #bbb;border-radius:8px}
+  button{padding:10px 14px;margin:6px 6px 0 0;font-size:15px;border:0;border-radius:8px;background:#1463d8;color:#fff;cursor:pointer}
+  button.secondary{background:#5a5a5e} button:disabled{opacity:.45}
+  #log{background:#111;color:#e8e8e8;border-radius:8px;padding:12px;white-space:pre-wrap;word-break:break-word;font:13px/1.5 ui-monospace,Consolas,monospace;min-height:160px}
+  .pass{color:#4ade80}.fail{color:#f87171}.info{color:#93c5fd}
+  li{margin:4px 0}
 </style>
 </head>
 <body>
-<header class="top"><div><h1>PrintBridge · Template Studio</h1><div class="muted">Edit, preview, save, and export receipt designs. Designed for the v7 bridge.</div></div><span class="tag">384-dot monochrome printer</span></header>
-<div class="grid">
-<section>
-<div class="card">
-<h2>Connection</h2>
-<div class="split"><div><label for="host">Printer address</label><input id="host" placeholder="192.168.1.100:8080"></div><div><label for="token">Auth token (optional)</label><input id="token" type="password" autocomplete="off" placeholder="X-Auth-Token"></div></div>
-<div class="actions"><button id="saveConnection" class="secondary">Save connection</button><button id="health" class="secondary">Test connection</button></div>
-<p class="hint">Serve this page over HTTP on the same LAN as the printer. HTTPS pages may be blocked from calling the HTTP bridge.</p>
-</div>
-<div class="card">
-<h2>Design</h2>
-<div class="row"><div><label for="template">Template</label><select id="template"></select></div><div class="fixed" style="padding-top:24px"><button id="newTemplate" class="secondary">New</button></div></div>
-<div class="row"><div><label for="templateName">Template name</label><input id="templateName" placeholder="My receipt"></div></div>
-<label for="data">Placeholder data (JSON)</label><textarea id="data" class="smalltext" spellcheck="false"></textarea>
-<p class="hint">Use placeholders in HTML like <code>{{storeName}}</code>, <code>{{orderNumber}}</code>, or <code>{{total}}</code>. Values are inserted as text and HTML-escaped.</p>
-<label for="html">Receipt HTML</label><textarea id="html" spellcheck="false"></textarea>
-<label for="css">Receipt CSS (WebView mode)</label><textarea id="css" class="smalltext" spellcheck="false"></textarea>
-<div class="actions"><button id="refresh">Update preview</button><button id="saveTemplate" class="secondary">Save template</button><button id="deleteTemplate" class="secondary">Delete</button></div>
-<div class="actions"><button id="exportTemplates" class="secondary">Export templates</button><label class="filebutton secondary" style="display:inline-block;color:#202124;background:#e8eaed">Import templates<input id="importFile" class="hide" type="file" accept="application/json,.json"></label></div>
-</div>
-<div class="card">
-<h2>Optional receipt parts</h2>
-<label for="logo">Logo image</label><input id="logo" type="file" accept="image/png,image/jpeg,image/webp">
-<p class="hint">Printed as a separate /print/image job before the receipt. Keep the image reasonably small (under about 700 KB).</p>
-<label for="qr">QR payload</label><input id="qr" placeholder="Payment URL or other text">
-<label class="check"><input type="checkbox" id="textMode"> Send receipt as plain text instead of HTML</label>
-</div>
-</section>
-<section>
-<div class="card"><h2>Preview</h2><div class="warning" id="modeHint">WebView preview is approximate. Actual print is monochrome at 384 dots wide.</div><div class="previewWrap" style="margin-top:10px"><iframe id="preview" class="paper" title="Receipt preview" sandbox=""></iframe></div></div>
-<div class="card"><h2>Print</h2><label for="receiptId">Receipt ID <span class="muted">(recommended for retry-safe jobs)</span></label><input id="receiptId" placeholder="ORDER-123">
-<div class="warning" style="margin-top:12px">For unattended <code>webview=false</code> mode, the bridge only renders a small HTML subset. CSS, layout classes, and images are not supported there. Use simple headings, paragraphs, tables, line breaks and bold text; send logos and QR separately.</div>
-<div class="actions"><button id="print">Print receipt</button></div><div id="status" class="status" role="status" aria-live="polite"></div></div>
-</section>
-</div>
+<h1>PrintBridge v7 真機驗收測試</h1>
+<p>喺同 PrintBridge 手機同一個 LAN 嘅瀏覽器開呢頁。逐段跑，唔使逐條打 curl。</p>
+<p class="warn"><b>注意：</b>唔好用 HTTPS 頁面開（mixed-content 會 block）。如果用 <code>file://</code> 開而 fetch 被瀏覽器擋，將呢個檔案放上 LAN 入面任何 HTTP 位置再開。B 段會真出紙，跑之前確認打印機有紙、已開機。</p>
+
+<label>PrintBridge 手機 IP</label>
+<input id="ip" value="192.168.1.100" inputmode="decimal">
+<label>Token（冇 set 就留空）</label>
+<input id="token" placeholder="X-Auth-Token">
+
+<h2>A 段 — 唔出紙</h2>
+<p>Health / config / status 404 / 未知 type 400 / 空 data 400。</p>
+<button id="runA">跑 A 段</button>
+
+<h2>B 段 — 會出紙（5 張 + 1 次 dedup）</h2>
+<p>Text、Pure-Canvas HTML 收據、JSON、QR（會先 set qrSize=4，測細 QR 掃唔掃到；之後保持 4，要大 QR 喺 web UI 㩒 Large QR (8)）、CODE39；text 會用同一 <code>receiptId</code> 交第二次，應該返同一個 jobId、唔重印。</p>
+<button id="runB">跑 B 段（出紙）</button>
+
+<h2>C 段 — 預期 FAILED，唔出紙</h2>
+<p>無效 CODE39 字元、QR 超過 300 bytes。兩個 job 都會入 queue、retry 之後 FAILED，要等一陣，唔好中途熄機。</p>
+<button id="runC" class="secondary">跑 C 段</button>
+
+<h2>結果 log</h2>
+<div id="log">未開始。</div>
+<button id="copy" class="secondary">複製 log（貼返俾 Muse）</button>
+<button id="clear" class="secondary">清除 log</button>
+
+<h2>手動驗收（呢頁測唔到）</h2>
+<ul>
+  <li>☐ 手機 reboot 後唔開 app，60 秒內 A 段 health 過到（pure-Canvas）</li>
+  <li>☐ 打印機關機交 job → FAILED、唔 hang、開返機下一個 job 正常</li>
+  <li>☐ 冇紙 → FAILED 顯示 printer unreachable or paper out</li>
+  <li>☐ Recents 殺 app → whitelist 下自動重啟</li>
+  <li>☐ WiFi / 藍牙關開 → 之後 job 重新連到</li>
+  <li>☐ 打印中途斷電 → job 返 QUEUED（可能重印，屬接受範圍）</li>
+</ul>
+
 <script>
-(function(){
-'use strict';
-const $=id=>document.getElementById(id), STORE='pb_template_studio_v1';
-const defaults=[
- {id:'basic',name:'Simple receipt',data:{storeName:'MY SHOP',orderNumber:'123',items:'Apple x2 — 20\nTea x1 — 15',total:'35',footer:'Thank you'},html:'<h1>{{storeName}}</h1><p class="center">Order #{{orderNumber}}</p><hr><p>{{items}}</p><hr><h2 class="center">Total {{total}}</h2><p class="center">{{footer}}</p>',css:'body{font-family:Arial,sans-serif;font-size:22px;color:#111;padding:12px}h1,h2,.center{text-align:center}h1{font-size:30px}h2{font-size:26px}hr{border:0;border-top:2px dashed #111;margin:12px 0}p{margin:8px 0;white-space:pre-wrap}'},
- {id:'ticket',name:'Queue ticket',data:{shop:'MY SHOP',number:'A12',message:'Please wait'},html:'<h1>{{shop}}</h1><h2 class="center">{{number}}</h2><p class="center">{{message}}</p>',css:'body{font-family:Arial,sans-serif;text-align:center;padding:16px}h1{font-size:28px}h2{font-size:56px;margin:18px 0}p{font-size:22px}'}
-];
-let templates=loadTemplates(), currentId='basic', logoFile=null;
-function loadTemplates(){try{const x=JSON.parse(localStorage.getItem(STORE));if(Array.isArray(x)&&x.length)return x;}catch(_){}return defaults.map(x=>({...x}));}
-function persist(){localStorage.setItem(STORE,JSON.stringify(templates));}
-function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
-function values(){try{const x=JSON.parse($('data').value||'{}');if(!x||Array.isArray(x)||typeof x!=='object')throw 0;return x;}catch(_){throw Error('Placeholder data must be a JSON object.');}}
-function renderTemplate(){const d=values();return $('html').value.replace(/{{\s*([\w.-]+)\s*}}/g,(_,key)=>{let v=d;for(const part of key.split('.'))v=v==null?undefined:v[part];return escapeHtml(v==null?'':v);});}
-function preview(){try{const content=renderTemplate(), css=$('css').value;const doc='<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>*{box-sizing:border-box}html,body{width:384px;margin:0;background:white}'+css+'</style></head><body>'+content+'</body></html>'; $('preview').srcdoc=doc;}catch(e){setStatus('err',e.message);}}
-function setStatus(type,msg){const e=$('status');e.className='status '+type;e.textContent=msg;}
-function fillSelect(){const s=$('template');s.innerHTML='';templates.forEach(t=>{const o=document.createElement('option');o.value=t.id;o.textContent=t.name;s.appendChild(o);});s.value=currentId;}
-function loadOne(id){const t=templates.find(x=>x.id===id);if(!t)return;currentId=t.id;$('templateName').value=t.name;$('data').value=JSON.stringify(t.data||{},null,2);$('html').value=t.html||'';$('css').value=t.css||'';fillSelect();preview();}
-function makeId(){return 'tpl_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,7);}
-function hostBase(){let v=$('host').value.trim();if(!v)throw Error('Enter the printer address.');v=v.replace(/^https?:\/\//i,'').replace(/\/$/,'');if(!v.includes(':'))v+=':8080';return 'http://'+v;}
-function authHeaders(extra){const h=Object.assign({},extra||{});const t=$('token').value.trim();if(t)h['X-Auth-Token']=t;return h;}
-async function getJson(url,options){const r=await fetch(url,options);const text=await r.text();let j={};try{j=JSON.parse(text)}catch(_){}if(!r.ok)throw Error('HTTP '+r.status+': '+(text||r.statusText));return j;}
-function keyFor(type,data,rid){if(rid)return 'receipt_'+rid;let h=0,s=type+'|'+data;for(let i=0;i<s.length;i++)h=(Math.imul(h,31)+s.charCodeAt(i))|0;return 'hash_'+h+'_'+Math.floor(Date.now()/3600000);}
-async function postJob(type,data,rid,label){const base=hostBase(), headers=authHeaders({'Content-Type':'application/json','Idempotency-Key':keyFor(type,data,rid)}), body={data:data};if(rid)body.receiptId=rid;let j=await getJson(base+'/print/'+type,{method:'POST',headers,body:JSON.stringify(body)});if(!j.jobId)throw Error('Bridge response did not include jobId.');const jobId=j.jobId;
- for(let i=0;i<360;i++){await new Promise(r=>setTimeout(r,500));const s=await getJson(base+'/status?id='+encodeURIComponent(jobId),{headers:authHeaders()});setStatus('run',(label||type)+': '+(s.status||'unknown')+' '+(s.progress||0)+'%');if(s.status==='DONE')return s;if(s.status==='FAILED')throw Error(s.error||type+' job failed');}
- throw Error((label||type)+' timed out after 180 seconds.');}
-$('host').value=localStorage.getItem('pb_host')||'192.168.1.100:8080';$('token').value=localStorage.getItem('pb_token')||'';
-fillSelect();loadOne(currentId);
-$('template').onchange=()=>loadOne($('template').value);$('refresh').onclick=preview;
-['html','css','data'].forEach(id=>$(id).addEventListener('input',()=>{try{preview()}catch(_){}}));
-$('newTemplate').onclick=()=>{const t={id:makeId(),name:'New design',data:{},html:'<h1>New receipt</h1><p>{{message}}</p>',css:'body{font-family:Arial,sans-serif;font-size:22px;padding:12px}'};templates.push(t);persist();currentId=t.id;fillSelect();loadOne(t.id);};
-$('saveTemplate').onclick=()=>{try{const t=templates.find(x=>x.id===currentId);if(!t)throw Error('Select a template.');t.name=$('templateName').value.trim()||'Untitled';t.data=values();t.html=$('html').value;t.css=$('css').value;persist();fillSelect();setStatus('ok','Template saved in this browser. Use Export templates to back it up or move it to another device.');}catch(e){setStatus('err',e.message);}};
-$('deleteTemplate').onclick=()=>{if(templates.length<2){setStatus('err','Keep at least one template.');return;}templates=templates.filter(t=>t.id!==currentId);currentId=templates[0].id;persist();fillSelect();loadOne(currentId);setStatus('ok','Template deleted.');};
-$('saveConnection').onclick=()=>{try{const b=hostBase();localStorage.setItem('pb_host',b.replace(/^http:\/\//,''));localStorage.setItem('pb_token',$('token').value.trim());setStatus('ok','Saved connection: '+b);}catch(e){setStatus('err',e.message);}};
-$('health').onclick=async()=>{try{const j=await getJson(hostBase()+'/health',{headers:authHeaders()});setStatus(j.ok?'ok':'err',JSON.stringify(j));}catch(e){setStatus('err',e.message+' (Check LAN access, HTTP page hosting, and printer address.)');}};
-$('logo').onchange=()=>{logoFile=$('logo').files[0]||null;if(logoFile&&logoFile.size>700*1024){setStatus('err','Logo is over 700 KB. Resize/compress it before printing (request body limit is 1 MB).');logoFile=null;$('logo').value='';}};
-$('exportTemplates').onclick=()=>{const blob=new Blob([JSON.stringify(templates,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='printbridge-templates.json';a.click();URL.revokeObjectURL(a.href);};
-$('importFile').onchange=async()=>{try{const f=$('importFile').files[0];if(!f)return;const parsed=JSON.parse(await f.text());if(!Array.isArray(parsed)||!parsed.length||parsed.some(t=>!t.name||typeof t.html!=='string'))throw Error('Expected a JSON array of templates with name and html fields.');templates=parsed.map(t=>({id:t.id||makeId(),name:String(t.name),data:t.data||{},html:t.html,css:t.css||''}));persist();currentId=templates[0].id;fillSelect();loadOne(currentId);setStatus('ok','Templates imported.');}catch(e){setStatus('err','Import failed: '+e.message);}finally{$('importFile').value='';}};
-$('print').onclick=async()=>{const btn=$('print');btn.disabled=true;try{
- const body=renderTemplate(),rid=$('receiptId').value.trim(),base=hostBase();let printed=false;
- if(logoFile){setStatus('run','Reading logo…');const b64=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result).split(',')[1]||'');r.onerror=()=>reject(Error('Could not read logo file.'));r.readAsDataURL(logoFile);});await postJob('image',b64,rid?rid+'-logo':null,'Logo');printed=true;}
- if(body.trim()){let payload=body;let type='html';if($('textMode').checked){type='text';payload=body.replace(/<[^>]*>/g,' ').replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/[ \t]+/g,' ').trim();}else if(!$('modeHint').dataset.canvas){payload='<style>'+ $('css').value +'</style>'+body;}
- await postJob(type,payload,rid||null,'Receipt');printed=true;}
- const qr=$('qr').value.trim();if(qr){const bytes=new TextEncoder().encode(qr).length;if(bytes>300)throw Error('QR payload is '+bytes+' UTF-8 bytes; bridge limit is 300 bytes.');await postJob('qr',qr,rid?rid+'-qr':null,'QR');printed=true;}
- if(!printed)throw Error('Nothing to print. Add receipt content, a logo, or a QR payload.');setStatus('ok','All requested print jobs completed'+(rid?' · '+rid:'')+'.');
- }catch(e){setStatus('err',e.message||String(e));}finally{btn.disabled=false;}};
-// Probe bridge mode so the UI can warn when styles will not be rendered by Canvas.
-(async()=>{try{const j=await getJson(hostBase()+'/health');const canvas=String(j.mode||'').toLowerCase().includes('canvas')&&!String(j.mode||'').toLowerCase().includes('webview');$('modeHint').dataset.canvas=canvas?'1':'';$('modeHint').textContent=canvas?'Bridge reports pure-Canvas mode: preview styling will not be printed. Use only the documented simple HTML subset; CSS is omitted from the print payload.':'WebView preview is approximate. Actual print is monochrome at 384 dots wide.';}catch(_){}})();
-})();
+var logEl = document.getElementById('log'), started = false;
+function base(){ return 'http://' + document.getElementById('ip').value.trim() + ':8080'; }
+function headers(json){
+  var h = {};
+  if (json) h['Content-Type'] = 'application/json';
+  var t = document.getElementById('token').value.trim();
+  if (t) h['X-Auth-Token'] = t;
+  return h;
+}
+function log(msg, cls){
+  if (!started){ logEl.textContent = ''; started = true; }
+  var span = document.createElement('span');
+  if (cls) span.className = cls;
+  span.textContent = msg + '\n';
+  logEl.appendChild(span);
+  logEl.scrollTop = logEl.scrollHeight;
+}
+function pass(name, detail){ log('PASS  ' + name + (detail ? ' — ' + detail : ''), 'pass'); }
+function fail(name, detail){ log('FAIL  ' + name + (detail ? ' — ' + detail : ''), 'fail'); }
+function sleep(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
+
+async function req(method, path, body){
+  var opt = { method: method, headers: headers(!!body) };
+  if (body) opt.body = JSON.stringify(body);
+  var res = await fetch(base() + path, opt);
+  var text = await res.text(), json = null;
+  try { json = JSON.parse(text); } catch (e) {}
+  return { status: res.status, text: text, json: json };
+}
+async function poll(jobId, timeoutSec){
+  var deadline = Date.now() + (timeoutSec || 180) * 1000, last = '';
+  while (Date.now() < deadline){
+    var r = await req('GET', '/status?id=' + encodeURIComponent(jobId));
+    if (r.json){
+      var s = r.json.status + ' ' + r.json.progress + '% retry=' + r.json.retry;
+      if (s !== last){ log('  job ' + jobId + ': ' + s, 'info'); last = s; }
+      if (r.json.status === 'DONE' || r.json.status === 'FAILED') return r.json;
+    }
+    await sleep(500);
+  }
+  throw new Error('poll timeout job ' + jobId);
+}
+async function printAndWait(name, type, data, receiptId){
+  var r = await req('POST', '/print/' + type, { data: data, receiptId: receiptId });
+  if (r.status !== 200 || !r.json || !r.json.jobId)
+    throw new Error(name + ' submit HTTP ' + r.status + ' ' + r.text);
+  log('  ' + name + ' jobId=' + r.json.jobId + (r.json.dedup ? ' (dedup)' : ''), 'info');
+  var s = await poll(r.json.jobId);
+  if (s.status !== 'DONE') throw new Error(name + ' FAILED: ' + (s.error || ''));
+  pass(name, 'DONE');
+  return r.json.jobId;
+}
+function setBusy(b){
+  ['runA','runB','runC'].forEach(function(id){ document.getElementById(id).disabled = b; });
+}
+
+async function runA(){
+  setBusy(true); log('=== A 段（唔出紙）' + new Date().toLocaleString() + ' ===', 'info');
+  try {
+    var h = await req('GET', '/health');
+    if (h.status === 200 && h.json && h.json.ok) pass('health', h.text);
+    else fail('health', 'HTTP ' + h.status + ' ' + h.text);
+    if (h.json && h.json.mac) pass('MAC 已 set', h.json.mac);
+    else fail('MAC 已 set', 'health 入面 mac 係空 — 先用 /config?mac= 設定');
+    if (h.json && h.json.mode === 'pure-canvas') pass('pure-Canvas 模式', h.json.mode);
+    else fail('pure-Canvas 模式', '而家係 ' + (h.json && h.json.mode) + ' — 建議 POST /config?webview=false');
+
+    var c = await req('GET', '/config');
+    if (c.status === 200 && c.json && c.json.ok) pass('config', c.text);
+    else fail('config', 'HTTP ' + c.status + ' ' + c.text);
+
+    var s = await req('GET', '/status');
+    if (s.status === 404) pass('status 無 id → 404', s.text);
+    else fail('status 無 id → 404', 'HTTP ' + s.status + ' ' + s.text);
+
+    var u = await req('POST', '/print/unknowntype', { data: 'x', receiptId: 'ACC-UNKNOWN-' + Date.now() });
+    if (u.status === 400) pass('未知 type → 400（唔入 queue）', u.text);
+    else fail('未知 type → 400', 'HTTP ' + u.status + ' ' + u.text);
+
+    var e = await req('POST', '/print/text', { data: '', receiptId: 'ACC-EMPTY-' + Date.now() });
+    if (e.status === 400) pass('空 data → 400', e.text);
+    else fail('空 data → 400', 'HTTP ' + e.status + ' ' + e.text);
+  } catch (err) {
+    fail('A 段連線', err.message + ' — 檢查 IP、同一 LAN、app 係咪行緊');
+  }
+  setBusy(false);
+}
+
+async function runB(){
+  if (!confirm('B 段會印 5 張紙。打印機開咗、有紙？')) return;
+  setBusy(true); log('=== B 段（出紙）' + new Date().toLocaleString() + ' ===', 'info');
+  var stamp = Date.now();
+  try {
+    var textId = await printAndWait('text', 'text',
+      'PrintBridge v7 acceptance\n' + new Date().toLocaleString(), 'ACC-TEXT-' + stamp);
+
+    var again = await req('POST', '/print/text',
+      { data: 'PrintBridge v7 acceptance', receiptId: 'ACC-TEXT-' + stamp });
+    if (again.json && again.json.jobId === textId)
+      pass('同 receiptId 重交 → 同 jobId，唔重印', 'jobId=' + textId);
+    else fail('同 receiptId 重交 → 同 jobId', '第一次 ' + textId + '，第二次 ' + again.text);
+
+    await printAndWait('pure-Canvas HTML 收據', 'html',
+      '<h1>SHOP</h1><div>Order ACC-' + stamp + '</div>' +
+      '<table><tr><td>Apple x2</td><td>20</td></tr><tr><td>Tea x1</td><td>15</td></tr></table>' +
+      '<div>Total 35</div>', 'ACC-HTML-' + stamp);
+
+    // /print/json 要收據欄位喺 top level，唔可以包入 data 字串（包咗會印空白）
+    var jr = await req('POST', '/print/json',
+      { title: 'SHOP', lines: [{ name: 'Apple x2', value: '20' }],
+        total: '20', footer: 'Thank you', receiptId: 'ACC-JSON-' + stamp });
+    if (jr.status !== 200 || !jr.json || !jr.json.jobId)
+      throw new Error('JSON submit HTTP ' + jr.status + ' ' + jr.text);
+    var js2 = await poll(jr.json.jobId);
+    if (js2.status !== 'DONE') throw new Error('JSON FAILED: ' + (js2.error || ''));
+    pass('JSON 收據（top-level）', 'DONE — 對眼確認唔係空白紙');
+
+    // Test the SMALL QR the user actually asked about: default qrSize=8
+    // prints this payload ~232 dots wide and would pass even if small
+    // modules were unscannable. Force qrSize=4 first (stays at 4 after).
+    var qc = await req('POST', '/config?qrSize=4');
+    if (qc.status !== 200) throw new Error('set qrSize=4 HTTP ' + qc.status + ' ' + qc.text);
+    log('  已 set qrSize=4（細 QR 模式，之後保持 4）', 'info');
+    await printAndWait('QR (qrSize=4 細 QR — 用手機掃嚟確認)', 'qr', 'PrintBridge v7 ACC-' + stamp, 'ACC-QR-' + stamp);
+    // CODE39 at GS w=2 on 384-dot paper: keep <=9 chars incl. quiet zones
+    // (12 chars ~=406 dots before quiet zones -> clipped/unscannable).
+    await printAndWait('CODE39 barcode', 'barcode', 'ACC-' + String(stamp).slice(-4), 'ACC-BC-' + stamp);
+    log('B 段完成 — 對眼檢查 5 張紙內容齊唔齊、闊度啱唔啱。', 'info');
+  } catch (err) { fail('B 段', err.message); }
+  setBusy(false);
+}
+
+async function expectFailed(name, type, data, receiptId){
+  var r = await req('POST', '/print/' + type, { data: data, receiptId: receiptId });
+  if (r.status !== 200 || !r.json || !r.json.jobId){
+    fail(name, 'submit HTTP ' + r.status + ' ' + r.text); return;
+  }
+  var s = await poll(r.json.jobId, 60);
+  if (s.status === 'FAILED') pass(name, 'FAILED: ' + (s.error || ''));
+  else fail(name, '預期 FAILED，實際 ' + s.status);
+}
+async function runC(){
+  setBusy(true); log('=== C 段（預期 FAILED）' + new Date().toLocaleString() + ' ===', 'info');
+  var stamp = Date.now();
+  try {
+    await expectFailed('無效 CODE39 字元', 'barcode', 'ABC@123', 'ACC-BADBC-' + stamp);
+    var long = ''; while (long.length < 301) long += 'x';
+    await expectFailed('QR 超過 300 bytes', 'qr', long, 'ACC-LONGQR-' + stamp);
+  } catch (err) { fail('C 段', err.message); }
+  setBusy(false);
+}
+
+document.getElementById('runA').onclick = runA;
+document.getElementById('runB').onclick = runB;
+document.getElementById('runC').onclick = runC;
+document.getElementById('clear').onclick = function(){ logEl.textContent = '未開始。'; started = false; };
+document.getElementById('copy').onclick = function(){
+  var t = logEl.textContent;
+  if (navigator.clipboard) navigator.clipboard.writeText(t).then(function(){ alert('已複製 log'); });
+  else prompt('複製以下 log：', t);
+};
+try {
+  var saved = localStorage.getItem('printbridge_ip');
+  if (saved) document.getElementById('ip').value = saved;
+  document.getElementById('ip').onchange = function(){
+    localStorage.setItem('printbridge_ip', this.value.trim());
+  };
+} catch (e) {}
 </script>
 </body>
 </html>
