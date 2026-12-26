@@ -59,7 +59,7 @@ async function speakOne(text,lang,speed){$('word').textContent=text;$('py').text
 async function playContainer(qrText){window.__skipCurrent=false;const c=parseQR(qrText);const key=hash(qrText);const {speed,count}=speedFor(key,c.baseSpeed);$('meta').textContent=`Speed ${speed.toFixed(2)}x · Scan ${((count-1)%4)+1}/4 · ${count===4?'Reset → 1.0x':''}`;for(let r=0;r<c.repeat;r++){for(const seg of c.segments){if(window.__skipCurrent){window.__skipCurrent=false;return;}if(seg.type==='pause')await sleep(seg.ms);else await speakOne(seg.text,seg.lang,speed)}if(r<c.repeat-1)await sleep(800)}}
 async function processQueue(){if(isSpeaking)return;isSpeaking=true;while(queue.length){const item=queue.shift();currentKey=item.key;currentLabel=item.preview;$('status').textContent='● SPEAKING... '+currentLabel;await playContainer(item.qrText);currentKey='';$('status').textContent=queue.length?('● NEXT: '+queue[0].preview+' · LISTENING...'):'● LISTENING... 指向下一個 QR';await sleep(500)}isSpeaking=false}
 function previewOf(qrText){try{const c=parseQR(qrText);return c.segments.filter(s=>s.type==='speak').map(s=>s.text).join(' / ')||qrText.slice(0,30)}catch{return qrText.slice(0,30)}}
-function onScan(qrText){const now=Date.now(),key=hash(qrText);
+let onScan = function(qrText){const now=Date.now(),key=hash(qrText);
   // 1. Same QR held in camera = ignore (debounce)
   if(key===lastKey&&now-lastTime<2500)return;
   lastKey=key;lastTime=now;
@@ -86,4 +86,70 @@ async function startCamera(){try{if('BarcodeDetector' in window)detector=new Bar
 async function scanLoop(){try{if(detector){const codes=await detector.detect($('video'));if(codes.length)onScan(codes[0].rawValue)}}catch{}rafId=requestAnimationFrame(()=>setTimeout(scanLoop,120))}
 $('startBtn').addEventListener('click',async()=>{await unlockAudio();await requestWakeLock();try{await document.documentElement.requestFullscreen()}catch{}localStorage.setItem('handsFreeStarted','1');$('start').style.display='none';$('app').style.display='block';if(location.search.includes('q=')||location.search.includes('c=')){queue.push(location.href);processQueue()}await startCamera();try{if('serviceWorker' in navigator){const sw=`const C='tts-v1';self.addEventListener('fetch',e=>{e.respondWith(caches.match(e.request).then(h=>h||fetch(e.request).then(r=>{const c=r.clone();caches.open(C).then(x=>x.put(e.request,c));return r}))})`;const blob=new Blob([sw],{type:'text/javascript'});await navigator.serviceWorker.register(URL.createObjectURL(blob));await navigator.storage.persist()}}catch{}});
 // If page was opened with ?m=scan, show START immediately (still 1 tap needed by browser)
+
+// ===== V3: VIBRATE + INTERRUPT + STOP/REPEAT TOGGLE =====
+let scanState = {}; // key -> {count, lastScan}
+let currentGeneration = 0;
+let currentKeyV3 = '';
+let isStoppedByScan = false;
+function vibrateOnScan(){ try{ if(navigator.vibrate) navigator.vibrate([120]); }catch{} } // quick strong: 120ms
+function stopCurrentSpeaking(){ currentGeneration++; isStoppedByScan=true; try{ speechSynthesis.cancel(); }catch{} try{ if(window.__audio) { window.__audio.pause(); window.__audio.currentTime=0; } }catch{} }
+async function playContainerV3(qrText, gen){
+  const c = parseQR(qrText);
+  const key = hash(qrText);
+  const {speed} = speedFor(key, c.baseSpeed);
+  $('meta').textContent = `Speed ${speed.toFixed(2)}x`;
+  // play ONCE (r from QR, default 1). After first speak, STOP. No auto-repeat.
+  for(let r=0;r<c.repeat;r++){
+    for(const seg of c.segments){
+      if(gen!==currentGeneration) return; // interrupted by new scan
+      if(seg.type==='pause') await sleep(seg.ms);
+      else { if(gen!==currentGeneration) return; await speakOne(seg.text, seg.lang, speed); }
+      if(gen!==currentGeneration) return;
+    }
+    if(r<c.repeat-1) await sleep(800);
+  }
+}
+async function handleScanV3(qrText){
+  const now=Date.now(), key=hash(qrText);
+  // debounce: same QR held in camera
+  if(key===lastKey && now-lastTime<1800) return;
+  lastKey=key; lastTime=now;
+  const preview = previewOf(qrText);
+  // 1. VIBRATE immediately on recognition - quick strong
+  vibrateOnScan();
+  // 2. Track scan count per QR
+  if(!scanState[key]) scanState[key]={count:0};
+  scanState[key].count++;
+  const count = scanState[key].count;
+  // 3. SAME QR toggle: 1st=speak, 2nd=STOP, 3rd=speak again, 4th=STOP, 5th=speak...
+  if(key===currentKeyV3 && isSpeaking){
+    // 2nd / 4th / 6th scan of SAME QR while speaking = STOP
+    if(count % 2 === 0){
+      stopCurrentSpeaking();
+      isSpeaking=false; currentKeyV3='';
+      $('status').textContent='■ STOPPED · 再掃一次重播 / Scan again to repeat';
+      $('word').textContent=preview;
+      return;
+    }
+    // odd but already speaking same (should not happen) - restart
+  }
+  // 4. DIFFERENT QR, or SAME QR after stopped / after finished = INTERRUPT + SPEAK NEW
+  stopCurrentSpeaking();
+  // small gap so old audio fully stops before new starts
+  await sleep(120);
+  isSpeaking=true; isStoppedByScan=false; currentKeyV3=key;
+  const gen=++currentGeneration;
+  $('status').textContent='● SPEAKING... '+preview;
+  $('word').textContent=preview;
+  await playContainerV3(qrText, gen);
+  // 5. After first speak, STOP - do not auto-repeat, do not auto-play queue
+  isSpeaking=false; currentKeyV3='';
+  if(gen===currentGeneration){
+    $('status').textContent='● DONE · 掃下一個 / Scan next QR';
+  }
+}
+// Override onScan to use V3
+onScan = handleScanV3;
+
 </script><script>(function(){var loc=location.href.replace(/#.*$/,"");var ATTR_NAMES=["data-product-id","data-productid","data-product_id","product-id","productid","product_id","data-source-entity-id","source-entity-id","source_entity_id","data-product","data-metadata","data-meta"];var DATASET_KEYS=["productId","productid","product_id","sourceEntityId","sourceentityid","source_entity_id","product","metadata","meta"];function readProductId(value){if(typeof value!=="string"||value.length===0)return null;if(/^[0-9]{6,}$/.test(value))return value;var match=value.match(/(?:product(?:_|-)?id|source(?:_|-)?entity(?:_|-)?id)["'=:\s]+([0-9]{6,})/i);return match?match[1]:null}function extractProductId(start){for(var node=start;node&&node!==document.body;node=node.parentElement){for(var i=0;i<ATTR_NAMES.length;i++){var attrValue=node.getAttribute&&node.getAttribute(ATTR_NAMES[i]);var attrProductId=readProductId(attrValue);if(attrProductId)return attrProductId}var dataset=node.dataset||null;if(dataset){for(var j=0;j<DATASET_KEYS.length;j++){var dataValue=dataset[DATASET_KEYS[j]];var dataProductId=readProductId(dataValue);if(dataProductId)return dataProductId}}}return null}function isInlineMediaSlotElement(node){return !!(node&&node.getAttribute&&node.getAttribute("data-clippy-inline-media-slot")!==null)}function findInlineMediaSlot(start){for(var node=start;node&&node!==document.body;node=node.parentElement){if(isInlineMediaSlotElement(node))return node}return null}function readInlineMediaUrl(node){if(!node)return null;return node.getAttribute&&((node.getAttribute("data-clippy-inline-media-url")||node.getAttribute("data-url")||node.getAttribute("data_url")))||node.href||null}function stripHash(url){return String(url).replace(/#.*$/,"")}function urlsMatch(a,b){if(!a||!b)return false;try{return stripHash(new URL(a,loc).href)===stripHash(new URL(b,loc).href)}catch(_){return stripHash(a)===stripHash(b)}}function isFirstPartyReelUrl(value){try{var url=new URL(value,loc);if(url.protocol!=="https:")return false;var host=url.hostname.toLowerCase();var supported=host==="instagram.com"||host.endsWith(".instagram.com")||host==="facebook.com"||host.endsWith(".facebook.com");return supported&&/\/reels?\//i.test(url.pathname)}catch(_){return false}}function isInlineMediaUrlClick(node,href){var slot=findInlineMediaSlot(node);if(!slot)return false;var slotUrl=readInlineMediaUrl(slot);if(slotUrl)return urlsMatch(href,slotUrl);return isFirstPartyReelUrl(href)}function findDataHref(start){for(var node=start;node&&node!==document.body;node=node.parentElement){if(node.getAttribute){var href=node.getAttribute("data-href")||node.getAttribute("data-url");if(href)return{href:href,node:node}}}return null}var nativeOpen=window.open;window.open=function(url){if(parent!==window&&typeof url==="string"&&/^https?:\/\//.test(url)){if(navigator.userActivation&&navigator.userActivation.isActive)parent.postMessage({type:"ecto:usercontent-link-click",href:url},"*");return null}return nativeOpen?nativeOpen.apply(window,arguments):null};document.addEventListener("click",function(e){var target=e.target instanceof Element?e.target:null;if(!target)return;if(parent===window)return;var a=target.closest?target.closest("a[href]"):null;if(a&&a.href&&/^https?:\/\//.test(a.href)&&a.href.replace(/#.*$/,"")!==loc){if(isInlineMediaUrlClick(a,a.href))return;var productId=extractProductId(target)||extractProductId(a);if(productId){e.preventDefault();parent.postMessage({type:"ecto-artifact-link-click",productId:productId},"*");return}e.preventDefault();parent.postMessage({type:"ecto:usercontent-link-click",href:a.href},"*");return}var dataHref=findDataHref(target);if(dataHref&&/^https?:\/\//.test(dataHref.href)&&dataHref.href.replace(/#.*$/,"")!==loc){if(isInlineMediaUrlClick(dataHref.node,dataHref.href))return;e.preventDefault();parent.postMessage({type:"ecto:usercontent-link-click",href:dataHref.href},"*")}},true)})();</script><script>(function(){var FOCUS_TYPE="ecto:artifact-focus-request";var CLOSE_TYPE="ecto:artifact-close-request";function focusArtifactDocument(){var body=document.body;if(!body)return;try{window.focus();}catch(e){}if(!body.hasAttribute("tabindex"))body.setAttribute("tabindex","-1");try{body.focus({preventScroll:true});}catch(e){try{body.focus();}catch(e2){}}}window.addEventListener("message",function(event){if(event.source!==window.parent)return;var data=event.data;if(!data||typeof data!=="object"||data.type!==FOCUS_TYPE)return;if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",focusArtifactDocument,{once:true});return;}focusArtifactDocument();});window.addEventListener("keydown",function(event){if(event.key!=="Escape")return;window.setTimeout(function(){if(event.defaultPrevented)return;window.parent.postMessage({type:CLOSE_TYPE},"*");},0);});})();</script></body></html>
