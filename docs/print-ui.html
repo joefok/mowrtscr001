@@ -35,12 +35,15 @@
 <p>Text、Pure-Canvas HTML 收據、JSON、QR（會先 set qrSize=4，測細 QR 掃唔掃到；之後保持 4，要大 QR 喺 web UI 㩒 Large QR (8)）、CODE39；text 會用同一 <code>receiptId</code> 交第二次，應該返同一個 jobId、唔重印。</p>
 <button id="runB">跑 B 段（出紙）</button>
 
-<h2>C 段 — 預期 FAILED，唔出紙</h2>
+<h2>C 段 — 預期 400 拒絕，唔出紙</h2>
 <p>無效 CODE39 字元、QR 超過 300 bytes。兩個都應該即時回 400、唔入 queue、唔出紙。</p>
 <button id="runC" class="secondary">跑 C 段</button>
 
 <h2>結果 log</h2>
 <div id="log">未開始。</div>
+<h2>D 段 — 中文測試（出 4 張紙）</h2>
+<p>Text 中文（GBK 打印機內置字庫）、HTML 中文（Canvas 點陣）、JSON 中文收據、QR 中文內容。對眼睇有冇亂碼／問號／豆腐格。</p>
+<button id="runD">跑 D 段（中文，出紙）</button>
 <button id="copy" class="secondary">複製 log（貼返俾 Muse）</button>
 <button id="clear" class="secondary">清除 log</button>
 
@@ -108,7 +111,7 @@ async function printAndWait(name, type, data, receiptId){
   return r.json.jobId;
 }
 function setBusy(b){
-  ['runA','runB','runC'].forEach(function(id){ document.getElementById(id).disabled = b; });
+  ['runA','runB','runC','runD'].forEach(function(id){ document.getElementById(id).disabled = b; });
 }
 
 async function runA(){
@@ -218,6 +221,31 @@ async function runC(){
 document.getElementById('runA').onclick = runA;
 document.getElementById('runB').onclick = runB;
 document.getElementById('runC').onclick = runC;
+async function runD(){
+  if (!confirm('D 段會印 4 張中文紙。打印機開咗、有紙？')) return;
+  setBusy(true); log('=== D 段（中文）' + new Date().toLocaleString() + ' ===', 'info');
+  var stamp = Date.now();
+  try {
+    await printAndWait('Text 中文 (GBK)', 'text',
+      '中文測試\n繁體字：驗收打印橋\n簡体字：验收打印桥\n數字 123 ABC', 'ACC-ZHTEXT-' + stamp);
+    await printAndWait('HTML 中文 (Canvas)', 'html',
+      '<h1>中文收據</h1><div>訂單編號 ACC-' + stamp + '</div>' +
+      '<table><tr><td>蘋果 x2</td><td>20</td></tr><tr><td>凍檸茶 x1</td><td>15</td></tr></table>' +
+      '<div>總計 35 元</div><div>多謝惠顧</div>', 'ACC-ZHHTML-' + stamp);
+    var jr = await req('POST', '/print/json',
+      { title: '中文商店', lines: [{ name: '蘋果 x2', value: '20' }, { name: '凍檸茶 x1', value: '15' }],
+        total: '35', footer: '多謝惠顧', receiptId: 'ACC-ZHJSON-' + stamp });
+    if (jr.status !== 200 || !jr.json || !jr.json.jobId)
+      throw new Error('JSON 中文 submit HTTP ' + jr.status + ' ' + jr.text);
+    var js2 = await poll(jr.json.jobId);
+    if (js2.status !== 'DONE') throw new Error('JSON 中文 FAILED: ' + (js2.error || ''));
+    pass('JSON 中文收據', 'DONE — 對眼確認中文正常');
+    await printAndWait('QR 中文內容', 'qr', '中文QR測試 ACC-' + stamp, 'ACC-ZHQR-' + stamp);
+    log('D 段完成 — 對眼檢查 4 張紙中文有冇亂碼／問號／豆腐格，QR 掃唔掃到中文。', 'info');
+  } catch (err) { fail('D 段', err.message); }
+  setBusy(false);
+}
+document.getElementById('runD').onclick = runD;
 document.getElementById('clear').onclick = function(){ logEl.textContent = '未開始。'; started = false; };
 document.getElementById('copy').onclick = function(){
   var t = logEl.textContent;
