@@ -66,7 +66,8 @@ button:disabled{opacity:.4}.sec{background:#ffd600;color:#000}
 <div id="healthLine" class="small">Not connected</div>
 <label>ReceiptId (防重印 — 每次打印必須用新 ID, 否則只回 dedup 不會重印)</label><div style="display:flex;gap:8px"><input id="receiptId" style="flex:1"><button id="newIdBtn" style="width:130px;margin:0">🔄 New ID</button></div><div id="byteInfo" class="small"></div>
 <label>Auth Token (optional)</label><input id="token" placeholder="留空 = 無 token">
-<div class="slider-row"><button class="sec" id="printQrBtn">🖨 Print QR (POST /print/qr)</button><button id="printTextBtn">🖨 Print Text (q 內容)</button></div>
+<div class="slider-row"><button class="sec" id="printQrBtn">🖨 Print QR as IMAGE (reliable)</button><button id="printTextBtn">🖨 Print Text (q 內容)</button></div>
+<label><input type="checkbox" id="useNativeQr"> Try native /print/qr first (will fail on Chinese/|, then fallback to image) — OFF = always print as image (recommended)</label>
 <div class="slider-row"><button id="testTextBtn">🧪 Test: Print Text HELLO</button><button id="testQrBtn">🧪 Test: Print QR HELLO</button><button id="testEchoBtn">🧪 Test: POST /echo</button></div>
 <div class="small">先跑這 3 個測試, 睇 Log 話你知邊一層壞: Text 唔得 = 打印機/藍牙壞 · QR HELLO 唔得 = /print/qr 壞 · 兩個都得但 TTS QR 唔得 = URL 太長 / 含特殊字元</div>
 <div class="bar"><i id="progBar"></i></div><div id="jobStatus" class="small">No job yet</div>
@@ -126,7 +127,10 @@ function update(){
     ctx.fillStyle='#fff'; ctx.fillRect(0,0,size,size); ctx.fillStyle='#000';
     for(let r=0;r<n;r++) for(let c=0;c<n;c++) if(qr.isDark(r,c)) ctx.fillRect(c*cell,r*cell,cell,cell);
   }catch(e){ log('QR gen error: '+e.message); }
-  const _u=buildURL(); const _b=new TextEncoder().encode(_u.url).length; const _bi=document.getElementById('byteInfo'); if(_bi) _bi.innerHTML=`URL: <b>${_b} bytes</b> ${ _b>300 ? '❌ &gt;300 — /print/qr 會 400, 將自動改用 /print/image' : '✅ &lt;300 — /print/qr 可用'}`;
+  const _u=buildURL();
+  // ASCII-only version: encodeURIComponent makes Chinese -> %E8%98%..., all ASCII, native QR likes it
+  // But it is LONGER, so only use it if you must use native QR. Image path does not need it.
+  try{ const _ascii=BASE_TTS+'?'+new URLSearchParams({s:parseFloat($('speed').value).toFixed(2),r:$('repeat').value||1,q:buildQ()}).toString(); window.__asciiURL=_ascii; }catch{} const _b=new TextEncoder().encode(_u.url).length; const _bi=document.getElementById('byteInfo'); if(_bi) _bi.innerHTML=`URL: <b>${_b} bytes</b> ${ _b>300 ? '❌ &gt;300 — /print/qr 會 400, 將自動改用 /print/image' : '✅ &lt;300 — /print/qr 可用'}`;
   // receiptId auto
   if(!$('receiptId').dataset.touched) $('receiptId').value='TTSQR-'+Date.now().toString().slice(-6);
 }
@@ -187,7 +191,19 @@ async function doPrint(type,payload,forceNewId=true){
 $('healthBtn').onclick=health; $('configBtn').onclick=loadConfig; $('clearLog').onclick=()=>$('log').textContent='';
 $('ip').addEventListener('change',()=>{ localStorage.setItem('printbridge_ip',$('ip').value.trim()); health(); });
 $('token').addEventListener('change',()=>{ localStorage.setItem('printbridge_token',$('token').value.trim()); });
-$('printQrBtn').onclick=()=>doPrint('qr',{data:buildURL().url});
+$('printQrBtn').onclick=async()=>{
+  const url=$('urlPreview').textContent;
+  const bytes=new TextEncoder().encode(url).length;
+  log(`TTS QR: ${bytes} bytes, hasChinese=${/[^\x00-\x7F]/.test(url)}, hasPipe=${url.includes('|')}`);
+  if($('useNativeQr').checked){
+    log('Trying native /print/qr first...');
+    try{ return await doPrint('qr',{data:[STRIPPED] }catch(e){ log('Native QR failed, falling back to image: '+e.message); }
+  }
+  // RELIABLE PATH: QR as image — no 300-byte limit, no Chinese/| problem, scaled to 384 dots
+  const b64=$('qrCanvas').toDataURL('image/png').split(',')[1];
+  log(`Printing QR as /print/image, PNG ${Math.round(b64.length*0.75/1024)} KB`);
+  return await doPrint('image',{data:[STRIPPED]
+};
 $('printTextBtn').onclick=()=>doPrint('text',{data:`TTS QR\nSpeed ${$('speed').value}\n${buildQ().replaceAll('|','\n')}\n${buildURL().url}`});
 $('newIdBtn').onclick=()=>{ $('receiptId').value='TTSQR-'+Date.now()+'-'+Math.floor(Math.random()*1000); log('New receiptId: '+$('receiptId').value); };
 $('testTextBtn').onclick=()=>doPrint('text',{data:'HELLO TEST 123'});
