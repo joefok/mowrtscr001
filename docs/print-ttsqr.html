@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-HK"><head><style>
+@font-face {
+  font-family: "Optimistic";
+  font-style: normal;
+  font-weight: 400 600;
+  font-display: swap;
+  src: url("/fonts/OptimisticAI_VF_Optimized.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Optimistic Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/OptimisticMono_W_TextRegular.woff2") format("woff2");
+}
+:where(html) {
+  font-family: "Optimistic", system-ui, sans-serif;
+}
+:where(code, pre, kbd, samp) {
+  font-family: "Optimistic Mono", ui-monospace, monospace;
+}
+</style><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TTS QR Builder + PrintBridge</title>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+<style>*{box-sizing:border-box}body{margin:0;font-family:system-ui,"PingFang HK","Microsoft JhengHei",sans-serif;background:#f4f4f5;color:#111;padding:14px;max-width:900px;margin:auto}
+h1{font-size:22px}h2{font-size:18px;border-bottom:2px solid #111;padding-bottom:4px}
+.card{background:#fff;border:1px solid #ddd;border-radius:12px;padding:14px;margin:12px 0}
+label{font-size:13px;color:#555;display:block;margin-top:10px}
+input,select,textarea{width:100%;padding:10px;font-size:16px;border:1px solid #ccc;border-radius:8px;margin-top:4px}
+.row{display:grid;grid-template-columns:90px 1fr 110px;gap:8px;align-items:end}
+.slider-row{display:flex;gap:10px;align-items:center;margin-top:6px}
+.slider-row input[type=range]{flex:1}.val{width:72px;text-align:right;font-weight:700}
+button{padding:12px 16px;font-size:16px;border:0;border-radius:10px;background:#111;color:#fff;font-weight:700;cursor:pointer;margin:6px 6px 0 0}
+button:disabled{opacity:.4}.sec{background:#ffd600;color:#000}
+#qrCanvas{width:260px;height:260px;border:1px solid #eee}code{word-break:break-all;background:#eee;padding:8px;display:block;border-radius:8px;font-size:13px}
+#log{white-space:pre-wrap;background:#111;color:#0f0;padding:10px;border-radius:8px;font-size:12px;max-height:220px;overflow:auto}
+.bar{height:16px;background:#eee;border-radius:8px;overflow:hidden}.bar i{display:block;height:100%;background:#22c55e;width:0%}
+.small{font-size:13px;color:#666}
+</style></head><body>
+<h1>TTS QR Builder + PrintBridge<br><span class="small">1 Speed + 5 Info in q + Pause Slider · 1 HTML</span></h1>
+
+<div class="card"><h2>1. Speed — 1 個速度</h2>
+<label>Speed 速度 (base, QR 裡的 s)</label>
+<div class="slider-row"><input type="range" id="speed" min="0.5" max="1.5" step="0.05" value="1.0"><span class="val" id="speedVal">1.00x</span></div>
+<div class="small">1st scan = this speed · 2nd = ×0.75 · 3rd = ×0.5 · 4th = back to base (ttslearn.html logic)</div>
+<label>Repeat 次數 r</label><input type="number" id="repeat" value="1" min="1" max="5">
+</div>
+
+<div class="card"><h2>2. Q Parameter — 5 段 Info</h2>
+<div class="small">每段 = 語言 + 內容 · 段與段之間用 Pause Slider 控制停頓</div>
+<div id="rows"></div>
+</div>
+
+<div class="card"><h2>3. Preview + QR</h2>
+<label>q 參數 (自動組合)</label><code id="qPreview"></code>
+<label>Full URL (呢個就係 QR 內容)</label><code id="urlPreview"></code>
+<div style="display:flex;gap:14px;flex-wrap:wrap;align-items:start;margin-top:10px">
+<canvas id="qrCanvas" width="520" height="520"></canvas>
+<div><button class="sec" id="dlBtn">⬇ 下載 QR PNG</button><br><button id="copyBtn">📋 複製 URL</button><div class="small" style="margin-top:8px">用手機相機掃呢個 QR → 開 ttslearn.html<br>之後用 in-page 相機掃其他 QR 測試 interrupt / vibrate</div></div>
+</div></div>
+
+<div class="card"><h2>4. PrintBridge — 打印呢個 QR</h2>
+<label>Bridge IP (persisted)</label><input id="ip" value="192.168.1.100">
+<div class="slider-row"><button id="healthBtn">Connect / Health</button><button id="configBtn">Load Config</button></div>
+<div id="healthLine" class="small">Not connected</div>
+<label>ReceiptId (防重印, 自動生成, 可改)</label><input id="receiptId">
+<label>Auth Token (optional)</label><input id="token" placeholder="留空 = 無 token">
+<div class="slider-row"><button class="sec" id="printQrBtn">🖨 Print QR (POST /print/qr)</button><button id="printTextBtn">🖨 Print Text (q 內容)</button></div>
+<div class="bar"><i id="progBar"></i></div><div id="jobStatus" class="small">No job yet</div>
+<div class="small">DONE = bytes 已寫入打印機, 唔代表已出紙 · 429=queue full · 413=too large · 401=token 錯</div>
+</div>
+
+<div class="card"><h2>5. Log</h2><div id="log"></div><button id="clearLog">Clear Log</button></div>
+
+<script>
+const $=id=>document.getElementById(id);
+const BASE_TTS='https://joefok.github.io/mowrtscr001/ttslearn.html';
+const log=(m)=>{ $('log').textContent+=new Date().toLocaleTimeString()+' '+m+'\n'; $('log').scrollTop=1e9; };
+const langs=[['yue','廣東話 yue'],['zh','普通話 zh'],['en','English en']];
+const defaults=[
+ {lang:'yue',text:'蘋果',pause:800},
+ {lang:'zh',text:'苹果',pause:800},
+ {lang:'en',text:'apple',pause:800},
+ {lang:'yue',text:'我叫小明',pause:1000},
+ {lang:'en',text:'my name is Xiao Ming',pause:0},
+];
+let rows=[];
+function buildRows(){
+  const c=$('rows'); c.innerHTML='';
+  defaults.forEach((d,i)=>{
+    const div=document.createElement('div'); div.style.borderTop='1px dashed #ddd'; div.style.padding='8px 0';
+    div.innerHTML=`<b>Info ${i+1}</b><div class="row"><select class="lang">${langs.map(l=>`<option value="${l[0]}" ${l[0]===d.lang?'selected':''}>${l[1]}</option>`).join('')}</select><input class="txt" value="${d.text}"><input class="rid" value="INFO-${i+1}" style="display:none"></div>
+    <label>Pause after Info ${i+1} — 停頓 (pXXX) ${i===4?'(最後一段唔使 pause, 會自動忽略)':''}</label><div class="slider-row"><input type="range" class="pause" min="0" max="2000" step="100" value="${d.pause}"><span class="val pauseVal">${d.pause}ms</span></div>`;
+    c.appendChild(div);
+    rows.push(div);
+    div.querySelector('.pause').addEventListener('input',e=>{div.querySelector('.pauseVal').textContent=e.target.value+'ms'; update();});
+    div.querySelector('.txt').addEventListener('input',update);
+    div.querySelector('.lang').addEventListener('change',update);
+  });
+}
+function buildQ(){
+  const parts=[];
+  rows.forEach((div,i)=>{
+    const lang=div.querySelector('.lang').value, txt=div.querySelector('.txt').value.trim(), pause=+div.querySelector('.pause').value;
+    if(!txt) return;
+    parts.push(`${lang}:${txt}`);
+    if(i<4 && pause>0) parts.push(`p${pause}`);
+  });
+  return parts.join('|');
+}
+function buildURL(){
+  const s=parseFloat($('speed').value).toFixed(2), r=$('repeat').value||1, q=buildQ();
+  const u=new URL(BASE_TTS); u.searchParams.set('s',s); u.searchParams.set('r',r); u.searchParams.set('q',q);
+  return {q,url:u.toString()};
+}
+function update(){
+  $('speedVal').textContent=parseFloat($('speed').value).toFixed(2)+'x';
+  const {q,url}=buildURL(); $('qPreview').textContent=q; $('urlPreview').textContent=url;
+  // QR via qrcode-generator (byte, M)
+  try{
+    const qr=qrcode(0,'M'); qr.addData(url); qr.make();
+    const ctx=$('qrCanvas').getContext('2d'); const n=qr.getModuleCount(), size=520, cell=size/n;
+    ctx.fillStyle='#fff'; ctx.fillRect(0,0,size,size); ctx.fillStyle='#000';
+    for(let r=0;r<n;r++) for(let c=0;c<n;c++) if(qr.isDark(r,c)) ctx.fillRect(c*cell,r*cell,cell,cell);
+  }catch(e){ log('QR gen error: '+e.message); }
+  // receiptId auto
+  if(!$('receiptId').dataset.touched) $('receiptId').value='TTSQR-'+Date.now().toString().slice(-6);
+}
+$('speed').addEventListener('input',update);
+$('repeat').addEventListener('input',update);
+$('dlBtn').onclick=()=>{ const a=document.createElement('a'); a.download='tts-qr.png'; a.href=$('qrCanvas').toDataURL('image/png'); a.click(); };
+$('copyBtn').onclick=async()=>{ try{ await navigator.clipboard.writeText($('urlPreview').textContent); log('URL copied'); }catch{ log('Copy failed, select manually'); } };
+$('receiptId').addEventListener('input',()=>$('receiptId').dataset.touched='1');
+
+// ---- PrintBridge (spec §4-6) ----
+const base=()=> 'http://'+$('ip').value.trim()+':8080';
+function headers(extra={}){ const h={'Content-Type':'application/json; charset=utf-8',...extra}; const t=$('token').value.trim()||localStorage.getItem('printbridge_token'); if(t) h['X-Auth-Token']=t; return h; }
+async function health(){
+  try{ const r=await fetch(base()+'/health'); const j=await r.json(); $('healthLine').textContent=`OK · v${j.version} · mode=${j.mode} · queue=${j.queue} · MAC=${j.mac||'(not set)'} · printer=${j.printer}`; log('GET /health '+JSON.stringify(j)); }
+  catch(e){ $('healthLine').textContent='UNREACHABLE — check same LAN, app running, HTTP not HTTPS'; log('Health fail: '+e.message); }
+}
+async function loadConfig(){ try{ const j=await (await fetch(base()+'/config')).json(); log('GET /config '+JSON.stringify(j)); }catch(e){ log('Config fail '+e.message); } }
+async function submit(type,payload,receiptId){
+  const res=await fetch(base()+'/print/'+type,{method:'POST',headers:headers({'Idempotency-Key':'receipt_'+receiptId}),body:JSON.stringify(payload)});
+  const j=await res.json().catch(()=>({}));
+  log(`POST /print/${type} ${res.status} ${JSON.stringify(j)}`);
+  if(!res.ok) throw new Error('HTTP '+res.status+' '+(j.error||''));
+  if(j.dedup) log('Dedup: same receiptId, no reprint, same jobId');
+  return j.jobId;
+}
+async function poll(jobId){
+  for(let i=0;i<360;i++){ await new Promise(r=>setTimeout(r,500));
+    const s=await (await fetch(base()+'/status?id='+jobId)).json();
+    $('progBar').style.width=(s.progress||0)+'%'; $('jobStatus').textContent=`${s.status} ${s.progress||0}% ${s.error||''}`;
+    if(s.status==='DONE') return s; if(s.status==='FAILED') throw new Error(s.error||'Print failed');
+  } throw new Error('Print timeout 180s');
+}
+async function doPrint(type,payload){
+  const rid=$('receiptId').value.trim()||('TTSQR-'+Date.now());
+  // client validation per spec
+  if(type==='qr' && new TextEncoder().encode(payload.data).length>300) return log('QR >300 bytes, blocked client-side');
+  $('printQrBtn').disabled=$('printTextBtn').disabled=true;
+  try{ const jobId=await submit(type,{...payload,receiptId:rid},rid); log('Job '+jobId+' polling...'); await poll(jobId); log('DONE — bytes written to printer'); }
+  catch(e){ log('FAILED / Error: '+e.message+' — retry will reuse same receiptId, no double print'); }
+  finally{ $('printQrBtn').disabled=$('printTextBtn').disabled=false; }
+}
+$('healthBtn').onclick=health; $('configBtn').onclick=loadConfig; $('clearLog').onclick=()=>$('log').textContent='';
+$('ip').addEventListener('change',()=>{ localStorage.setItem('printbridge_ip',$('ip').value.trim()); health(); });
+$('token').addEventListener('change',()=>{ localStorage.setItem('printbridge_token',$('token').value.trim()); });
+$('printQrBtn').onclick=()=>doPrint('qr',{data:buildURL().url});
+$('printTextBtn').onclick=()=>doPrint('text',{data:`TTS QR\nSpeed ${$('speed').value}\n${buildQ().replaceAll('|','\n')}\n${buildURL().url}`});
+// init
+$('ip').value=localStorage.getItem('printbridge_ip')||'192.168.1.100';
+$('token').value=localStorage.getItem('printbridge_token')||'';
+buildRows(); update(); health();
+</script><script>(function(){var loc=location.href.replace(/#.*$/,"");var ATTR_NAMES=["data-product-id","data-productid","data-product_id","product-id","productid","product_id","data-source-entity-id","source-entity-id","source_entity_id","data-product","data-metadata","data-meta"];var DATASET_KEYS=["productId","productid","product_id","sourceEntityId","sourceentityid","source_entity_id","product","metadata","meta"];function readProductId(value){if(typeof value!=="string"||value.length===0)return null;if(/^[0-9]{6,}$/.test(value))return value;var match=value.match(/(?:product(?:_|-)?id|source(?:_|-)?entity(?:_|-)?id)["'=:\s]+([0-9]{6,})/i);return match?match[1]:null}function extractProductId(start){for(var node=start;node&&node!==document.body;node=node.parentElement){for(var i=0;i<ATTR_NAMES.length;i++){var attrValue=node.getAttribute&&node.getAttribute(ATTR_NAMES[i]);var attrProductId=readProductId(attrValue);if(attrProductId)return attrProductId}var dataset=node.dataset||null;if(dataset){for(var j=0;j<DATASET_KEYS.length;j++){var dataValue=dataset[DATASET_KEYS[j]];var dataProductId=readProductId(dataValue);if(dataProductId)return dataProductId}}}return null}function isInlineMediaSlotElement(node){return !!(node&&node.getAttribute&&node.getAttribute("data-clippy-inline-media-slot")!==null)}function findInlineMediaSlot(start){for(var node=start;node&&node!==document.body;node=node.parentElement){if(isInlineMediaSlotElement(node))return node}return null}function readInlineMediaUrl(node){if(!node)return null;return node.getAttribute&&((node.getAttribute("data-clippy-inline-media-url")||node.getAttribute("data-url")||node.getAttribute("data_url")))||node.href||null}function stripHash(url){return String(url).replace(/#.*$/,"")}function urlsMatch(a,b){if(!a||!b)return false;try{return stripHash(new URL(a,loc).href)===stripHash(new URL(b,loc).href)}catch(_){return stripHash(a)===stripHash(b)}}function isFirstPartyReelUrl(value){try{var url=new URL(value,loc);if(url.protocol!=="https:")return false;var host=url.hostname.toLowerCase();var supported=host==="instagram.com"||host.endsWith(".instagram.com")||host==="facebook.com"||host.endsWith(".facebook.com");return supported&&/\/reels?\//i.test(url.pathname)}catch(_){return false}}function isInlineMediaUrlClick(node,href){var slot=findInlineMediaSlot(node);if(!slot)return false;var slotUrl=readInlineMediaUrl(slot);if(slotUrl)return urlsMatch(href,slotUrl);return isFirstPartyReelUrl(href)}function findDataHref(start){for(var node=start;node&&node!==document.body;node=node.parentElement){if(node.getAttribute){var href=node.getAttribute("data-href")||node.getAttribute("data-url");if(href)return{href:href,node:node}}}return null}var nativeOpen=window.open;window.open=function(url){if(parent!==window&&typeof url==="string"&&/^https?:\/\//.test(url)){if(navigator.userActivation&&navigator.userActivation.isActive)parent.postMessage({type:"ecto:usercontent-link-click",href:url},"*");return null}return nativeOpen?nativeOpen.apply(window,arguments):null};document.addEventListener("click",function(e){var target=e.target instanceof Element?e.target:null;if(!target)return;if(parent===window)return;var a=target.closest?target.closest("a[href]"):null;if(a&&a.href&&/^https?:\/\//.test(a.href)&&a.href.replace(/#.*$/,"")!==loc){if(isInlineMediaUrlClick(a,a.href))return;var productId=extractProductId(target)||extractProductId(a);if(productId){e.preventDefault();parent.postMessage({type:"ecto-artifact-link-click",productId:productId},"*");return}e.preventDefault();parent.postMessage({type:"ecto:usercontent-link-click",href:a.href},"*");return}var dataHref=findDataHref(target);if(dataHref&&/^https?:\/\//.test(dataHref.href)&&dataHref.href.replace(/#.*$/,"")!==loc){if(isInlineMediaUrlClick(dataHref.node,dataHref.href))return;e.preventDefault();parent.postMessage({type:"ecto:usercontent-link-click",href:dataHref.href},"*")}},true)})();</script><script>(function(){var FOCUS_TYPE="ecto:artifact-focus-request";var CLOSE_TYPE="ecto:artifact-close-request";function focusArtifactDocument(){var body=document.body;if(!body)return;try{window.focus();}catch(e){}if(!body.hasAttribute("tabindex"))body.setAttribute("tabindex","-1");try{body.focus({preventScroll:true});}catch(e){try{body.focus();}catch(e2){}}}window.addEventListener("message",function(event){if(event.source!==window.parent)return;var data=event.data;if(!data||typeof data!=="object"||data.type!==FOCUS_TYPE)return;if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",focusArtifactDocument,{once:true});return;}focusArtifactDocument();});window.addEventListener("keydown",function(event){if(event.key!=="Escape")return;window.setTimeout(function(){if(event.defaultPrevented)return;window.parent.postMessage({type:CLOSE_TYPE},"*");},0);});})();</script></body></html>
