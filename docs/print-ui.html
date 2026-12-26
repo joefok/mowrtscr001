@@ -62,7 +62,7 @@ var logEl = document.getElementById('log'), started = false;
 function base(){ return 'http://' + document.getElementById('ip').value.trim() + ':8080'; }
 function headers(json){
   var h = {};
-  if (json) h['Content-Type'] = 'application/json';
+  if (json) h['Content-Type'] = 'application/json; charset=utf-8';
   var t = document.getElementById('token').value.trim();
   if (t) h['X-Auth-Token'] = t;
   return h;
@@ -226,6 +226,8 @@ async function runD(){
   setBusy(true); log('=== D 段（中文）' + new Date().toLocaleString() + ' ===', 'info');
   var stamp = Date.now();
   try {
+    var echo = await req('POST', '/echo', { data: '中文測試' });
+    log('  echo 診斷: ' + echo.text, 'info');
     await printAndWait('Text 中文 (GBK)', 'text',
       '中文測試\n繁體字：驗收打印橋\n簡体字：验收打印桥\n數字 123 ABC', 'ACC-ZHTEXT-' + stamp);
     await printAndWait('HTML 中文 (Canvas)', 'html',
