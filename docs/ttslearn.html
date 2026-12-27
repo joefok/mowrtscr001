@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="zh-Hant-HK"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>QR Speak Trainer v12</title><style>
+<title>QR Speak Trainer v13</title><style>
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{height:100%;overflow:hidden;background:#000;color:#fff;font-family:system-ui,-apple-system,"PingFang HK","Microsoft JhengHei",sans-serif;text-align:center}
 #app,#start{position:fixed;top:0;left:0;right:0;bottom:0;display:flex;flex-direction:column}
@@ -49,7 +49,7 @@ button.ready{box-shadow:inset 0 0 0 4px #2eff7a}
 <script>
 'use strict';
 // Low-end tuning. Raise CAM_W/CAM_H to 1920/1080 if small or distant QRs stop reading.
-var CAM_W=1920,CAM_H=1080,SCAN_GAP=60; // use 1280/720 if preview stutters
+var CAM_W=4096,CAM_H=2160,CAM_FPS=10,SCAN_GAP=30; // asks for the camera's largest size; use 1920/1080 if too slow
 var $=function(id){return document.getElementById(id)};
 var sleep=function(ms){return new Promise(function(r){setTimeout(r,ms)})};
 var el={video:$('video'),box:$('scanBox'),status:$('status'),meta:$('meta'),word:$('word'),py:$('py')};
@@ -198,7 +198,7 @@ async function decodeCanvas(bin){
 
 /* ---------- Yellow-box-only scanning ---------- */
 var roi=null,step=0,attempts=0,bright='?',lastDbg=0,scanTimer=0,busy=false,misses=0;
-var dimCount=0,autoTorch=true;
+var shot=document.createElement('canvas'),dimCount=0,autoTorch=true;
 function autoLight(){
   dimCount=bright<60?dimCount+1:0;
   if(dimCount!==3)return;
@@ -219,22 +219,30 @@ async function scanLoop(){
   try{
     if(!roi)roi=getROI();
     if(roi&&roi.w>=40&&roi.h>=40&&!document.hidden&&!sheetOpen){
-      // One pass per tick: [part of yellow box, target width, filter]
-      var P=[[1,800,0],[.6,700,0],[1,550,1],[.6,700,2],[1,1000,2],[1,700,3]][step];step=(step+1)%6;attempts++;
-      var sw=roi.w*P[0],sh=roi.h*P[0],sx=roi.x+(roi.w-sw)/2,sy=roi.y+(roi.h-sh)/2;
-      cnv.width=Math.round(Math.min(P[1],sw*1.5));cnv.height=Math.round(cnv.width*sh/sw);
-      ctx.globalAlpha=1;ctx.drawImage(el.video,sx,sy,sw,sh,0,0,cnv.width,cnv.height);
-      // Dim light: average 3 frames to reduce sensor noise (hold the card still)
-      if(bright<90)for(var f=2;f<=3;f++){await sleep(70);ctx.globalAlpha=1/f;ctx.drawImage(el.video,sx,sy,sw,sh,0,0,cnv.width,cnv.height)}
-      ctx.globalAlpha=1;
-      var now=Date.now(),dbg=now-lastDbg>1000;
-      if(dbg){
+      // One sharp-or-not snapshot per tick, never combined with other frames
+      var sw=roi.w,sh=roi.h;attempts++;
+      shot.width=sw;shot.height=sh;shot.getContext('2d').drawImage(el.video,roi.x,roi.y,sw,sh,0,0,sw,sh);
+      function prep(part,max){
+        var w=sw*part,h=sh*part;cnv.width=Math.round(Math.min(max,w*1.5));cnv.height=Math.round(cnv.width*h/w);
+        ctx.drawImage(shot,(sw-w)/2,(sh-h)/2,w,h,0,0,cnv.width,cnv.height);
+      }
+      prep(1,800);
+      var now=Date.now();
+      if(now-lastDbg>1000){
         lastDbg=now;
         var p=ctx.getImageData(cnv.width*.25|0,cnv.height*.25|0,100,100).data,sum=0;for(var i=0;i<p.length;i+=4)sum+=p[i+1];bright=Math.round(sum/(p.length/4));
         autoLight();
         setText($('scanDbg'),'scan: attempts '+attempts+' · brightness '+bright+' · lastErr '+lastErr+' · video '+el.video.videoWidth+'x'+el.video.videoHeight);
       }
-      var val=await decodeCanvas(P[2]);
+      var val=null;
+      // Phone's own decoder gets the full-resolution snapshot
+      if(detector){try{var found=await detector.detect(shot);if(found.length)val=found[0].rawValue}catch(e){detector=null}}
+      if(!val)val=await decodeCanvas(0);
+      if(!val){
+        // Second try on the same snapshot, a different method each tick
+        var Q=[[.6,800,0],[1,1200,0],[1,700,1],[.6,900,2],[1,900,2],[1,700,3]][step];step=(step+1)%6;
+        prep(Q[0],Q[1]);val=await decodeCanvas(Q[2]);
+      }
       if(val){misses=0;flashOK();onScan(val)}else if(++misses>=12){misses=0;loadJsQR()}
     }
   }catch(e){lastErr=String(e.message||e)}
@@ -331,7 +339,7 @@ async function startCamera(){
   try{
     if(!detector&&'BarcodeDetector' in window){try{detector=new BarcodeDetector({formats:['qr_code']})}catch(e){}}
     loadJsQR();stopCamera();
-    var c={video:{frameRate:{ideal:15},facingMode:{ideal:'environment'},width:{ideal:CAM_W},height:{ideal:CAM_H}},audio:false};
+    var c={video:{frameRate:{ideal:CAM_FPS},facingMode:{ideal:'environment'},width:{ideal:CAM_W},height:{ideal:CAM_H}},audio:false};
     if(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)stream=await navigator.mediaDevices.getUserMedia(c);
     else{var gum=navigator.webkitGetUserMedia||navigator.getUserMedia;stream=await new Promise(function(res,rej){gum.call(navigator,c,res,rej)})}
     el.video.srcObject=stream;await el.video.play();
