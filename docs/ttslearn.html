@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="zh-Hant-HK"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>QR Speak Trainer v11</title><style>
+<title>QR Speak Trainer v12</title><style>
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{height:100%;overflow:hidden;background:#000;color:#fff;font-family:system-ui,-apple-system,"PingFang HK","Microsoft JhengHei",sans-serif;text-align:center}
 #app,#start{position:fixed;top:0;left:0;right:0;bottom:0;display:flex;flex-direction:column}
@@ -29,6 +29,12 @@ textarea,select,#qrOut{width:100%;background:#222;color:#fff;border:1px solid #4
 .d,#voicesDbg{font-size:12px;color:#999;white-space:pre-wrap;word-break:break-word;margin:6px 0}
 #help{font-size:15px;line-height:1.6;color:#ccc}#fileInput{display:none}
 @media (orientation:landscape){#app{flex-direction:row}#panel{width:44%;justify-content:center}#card{height:auto;flex:1}#word{font-size:8vmin}#sheet{left:auto;width:60%;height:100%;border-radius:0}}
+html,body{overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+textarea,input{-webkit-user-select:text;user-select:text}
+#app button,#sheet button{touch-action:none;min-height:56px}#sheet .page button{touch-action:pan-y}
+button.hold{background-image:linear-gradient(#2eff7a,#2eff7a)!important;background-repeat:no-repeat!important;background-position:left bottom!important;background-size:100% 10px;animation:fill .8s linear}
+button.ready{box-shadow:inset 0 0 0 4px #2eff7a}
+@keyframes fill{from{background-size:0 10px}to{background-size:100% 10px}}
 </style></head><body>
 <div id="start"><h1>點一下開始<br>Tap Once To Start</h1><p>掃 QR 碼，聽、跟住讀、估一估<br>Scan a QR code: listen, repeat or guess.</p><button id="startBtn">▶ 開始 / START</button></div>
 <div id="app"><div id="viewWrap"><video id="video" playsinline muted></video><div id="scanBox"></div></div>
@@ -39,7 +45,7 @@ textarea,select,#qrOut{width:100%;background:#222;color:#fff;border:1px solid #4
 <div class="page on" id="hist"><div id="histList"></div><button id="clearBtn">清除紀錄 Clear history</button></div>
 <div class="page" id="type"><textarea id="typeText" rows="3" placeholder="輸入字詞 Type a word or sentence"></textarea><select id="typeLang"><option value="yue">廣東話 Cantonese</option><option value="zh">普通話 Putonghua</option><option value="en">English</option></select><button id="sayBtn">🔊 讀出 Speak</button><p class="d">QR 內容（老師可用任何 QR 產生器） QR content for any QR generator:</p><input id="qrOut" readonly></div>
 <div class="page" id="cam"><button id="torchBtn">🔦 燈 Torch</button><button id="closeupBtn">🔍 近拍 Close-up</button><button id="zoom2Btn">2×</button><div class="row"><input type="range" id="zoomSlider" min="1" max="4" step="0.1" value="1"><span id="zoomVal" style="flex:0 0 48px">1.0×</span></div><button id="photoBtn">🖼 相簿 Photo</button><input type="file" id="fileInput" accept="image/*"><button id="testYueBtn">🔊 測試廣東話 Test Cantonese</button></div>
-<div class="page" id="info"><div id="help">只掃黃框入面 Only the yellow box is scanned.<br>同一張卡：移開 2 秒再掃 = 停止／重播。Same card: move it away for 2 seconds, then scan again to stop or replay.<br>每次播放速度 Speed per play: 1× → 0.75× → 0.5× → 1×<br>跟讀：聽完跟住講。Repeat: say it in the pause.<br>估：先聽，再撳字卡睇答案。Guess: listen, then tap the card to reveal.<br>撳畫面對焦，雙擊放大。Tap to focus, double-tap to zoom.<br>太遠用 2×，太暗開燈。Too far: 2×. Too dark: torch.<br>冇聲：睇下面語音數目。No sound: check the voice list below.</div><div id="voicesDbg"></div><div id="jsqrDbg" class="d"></div><div id="scanDbg" class="d"></div><div id="roiDbg" class="d"></div></div></div>
+<div class="page" id="info"><div id="help">只掃黃框入面 Only the yellow box is scanned.<br>同一張卡：移開 2 秒再掃 = 停止／重播。Same card: move it away for 2 seconds, then scan again to stop or replay.<br>每次播放速度 Speed per play: 1× → 0.75× → 0.5× → 1×<br>跟讀：聽完跟住講。Repeat: say it in the pause.<br>估：先聽，再撳字卡睇答案。Guess: listen, then tap the card to reveal.<br>按住掣至滿格再放手。Hold a button until the bar fills, then let go.<br>撳畫面對焦。Tap the picture to focus.<br>太遠用 2×，太暗開燈。Too far: 2×. Too dark: torch.<br>冇聲：睇下面語音數目。No sound: check the voice list below.</div><div id="voicesDbg"></div><div id="jsqrDbg" class="d"></div><div id="scanDbg" class="d"></div><div id="roiDbg" class="d"></div></div></div>
 <script>
 'use strict';
 // Low-end tuning. Raise CAM_W/CAM_H to 1920/1080 if small or distant QRs stop reading.
@@ -373,9 +379,39 @@ function wire(){
     scanLoop();
   };
   v.onclick=function(e){var r=v.getBoundingClientRect();tapFocus((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height)};
-  v.ondblclick=function(){applyZoom(curZoom>=1.9?1:2)};
-  v.addEventListener('resize',resetRoi);
+    v.addEventListener('resize',resetRoi);
   window.addEventListener('resize',sizeBox);
+}
+/* ---------- Child-proofing: hold to press, stay full screen ---------- */
+var HOLD_MS=800,press=null,idle=0;
+function goFull(){
+  var d=document.documentElement,f=d.requestFullscreen||d.webkitRequestFullscreen;
+  if(!f||document.fullscreenElement||document.webkitFullscreenElement)return;
+  try{var p=f.call(d,{navigationUI:'hide'});if(p&&p.catch)p.catch(function(){})}catch(e){}
+}
+function endPress(){if(!press)return;clearTimeout(press.t);press.b.classList.remove('hold','ready');press=null}
+function guard(){
+  var stop=function(e){e.preventDefault()};
+  document.addEventListener('contextmenu',stop);
+  // a normal tap does nothing on any button
+  document.addEventListener('click',function(e){if(e.detail>0&&e.target.closest('button')){e.preventDefault();e.stopPropagation()}},true);
+  document.addEventListener('pointerdown',function(e){
+    var b=e.target.closest('button');if(press||!b)return;
+    press={b:b,id:e.pointerId,x:e.clientX,y:e.clientY,ok:false};b.classList.add('hold');
+    press.t=setTimeout(function(){press.ok=true;b.classList.add('ready');try{navigator.vibrate(60)}catch(x){}},HOLD_MS);
+  });
+  document.addEventListener('pointermove',function(e){if(press&&e.pointerId===press.id&&Math.abs(e.clientX-press.x)+Math.abs(e.clientY-press.y)>30)endPress()});
+  document.addEventListener('pointercancel',endPress);
+  document.addEventListener('pointerup',function(e){
+    goFull();
+    if(!press||e.pointerId!==press.id)return;
+    var b=press.b,ok=press.ok;endPress();if(ok)b.click();
+  });
+  // Back button stays on this page
+  history.pushState(1,'');window.addEventListener('popstate',function(){history.pushState(1,'')});
+  // a menu left open closes itself
+  document.addEventListener('pointerdown',function(){idle=Date.now()},true);
+  setInterval(function(){if(sheetOpen&&Date.now()-idle>45000)openSheet(false)},5000);
 }
 /* ---------- Start ---------- */
 async function requestWakeLock(){try{await navigator.wakeLock.request('screen')}catch(e){}}
@@ -392,7 +428,7 @@ $('startBtn').onclick=async function(){
   try{var A=window.AudioContext||window.webkitAudioContext,a=new A();await a.resume();a.close()}catch(e){}
   try{var u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u)}catch(e){}
   await ensureVoices();await requestWakeLock();
-  try{await document.documentElement.requestFullscreen()}catch(e){}
+  goFull();guard();
   $('start').style.display='none';wire();started=true;
   if(/[?&][qc]=/.test(location.search))play(location.href);
   startCamera();
